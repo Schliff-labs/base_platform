@@ -13,17 +13,20 @@ export interface Dataset {
 }
 export interface DatasetSummary extends Dataset {
   episodes: number; duration_s: number; frames: number; status: Record<Status, number>;
-  checked: number; flagged: number; labelled: number; flags: Record<string, number>;
+  kept_s: number; checked: number; flagged: number; labelled: number; flags: Record<string, number>;
 }
+export interface Step { name: string; title: string; stage: "qa" | "segment"; done: boolean }
 export interface DatasetDetail extends DatasetSummary {
+  parent: DatasetSummary | null; cameras: string[]; modules: Step[];
   versions: { id: number; version: number; kind: string }[]; train_runs: number; evals: number;
 }
 export interface Episode {
   id: number; dataset_id: number; index: number; source: string; fps: number; n_frames: number; duration_s: number;
   task: string; consent: boolean; checksum: string; status: Status; parent_episode_id: number | null;
 }
-export interface EpisodeRow extends Episode { score: number | null; flags: string[]; segments: Segment[] }
-export interface QA { module: string; score: number; flags: string[]; details: Record<string, unknown> }
+export interface EpisodeRow extends Episode { score: number | null; flags: string[]; flag_text: Record<string, string>; segments: Segment[]; dataset?: DatasetRef }
+export interface Check { name: string; score: number | null; ok: boolean }
+export interface QA { module: string; score: number; flags: string[]; details: { checks?: Check[] } & Record<string, unknown> }
 export interface Signals { t: number[]; names: string[]; state: number[][] | null; action: number[][] | null }
 export interface EpisodeDetail extends Episode {
   dataset: Dataset; cameras: string[]; segments: Segment[]; qa: QA[]; signals: Signals | null;
@@ -49,6 +52,8 @@ export interface Comparison {
 export interface Receipt {
   name: string; versions: { dataset_id: number; version: number; kind: string; results: Result[] }[]; comparisons: Comparison[];
 }
+export interface ModuleInfo { name: string; title: string; stage: string; sources: string[]; description: string }
+export interface Bench { ports: string[]; arms: number; connected: boolean }
 export interface EvalRun {
   id: number; dataset_id: number; dataset: { name: string; version: number; kind: string }; policy: string;
   train_steps: number; trials: number; successes: number; notes: string; date: string;
@@ -103,7 +108,6 @@ export function useApi<T>(path: string | null, pollMs?: number | ((data: T | nul
   }, [path]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload();
   }, [reload]);
 
@@ -133,3 +137,6 @@ export async function finishJob(job: Job, onProgress?: (job: Job) => void): Prom
 export const human = (s: string) => s.replaceAll("_", " ");
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const minutes = (s: number) => (s < 90 ? `${s.toFixed(0)} s` : `${(s / 60).toFixed(1)} min`);
+export const episodeName = (e: { index: number; source: string }) => `${e.source === "teleop" ? "ep" : "ego"}_${String(e.index).padStart(3, "0")}`;
+export const cameraName = (key: string) => human(key.split(".").pop() ?? key);
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

@@ -8,7 +8,7 @@ without looking at the video.
 import numpy as np
 
 from datalab.core import motion
-from datalab.core.registry import ModuleResult, register
+from datalab.core.registry import Check, ModuleResult, graded, register
 
 JITTER_FLOOR, JITTER_RATIO = 0.06, 3.0
 JUMP = 0.2
@@ -19,6 +19,7 @@ GRASP_TASK_SHARE = 0.4
 @register
 class QaMotion:
     name = "qa_motion"
+    title = "QA motion"
     stage = "qa"
     sources = ("teleop",)
     description = "Jerky motion, command jumps, idle time, failed or repeated grasps"
@@ -26,36 +27,46 @@ class QaMotion:
     def run(self, episode, ctx) -> ModuleResult:
         everyone = motion.population(ctx)
         m = everyone[episode.id]
-        flags, scores = [], [1.0]
-
-        jitter_limit = max(JITTER_FLOOR, JITTER_RATIO * float(np.median([x.jitter for x in everyone.values()])))
-        if m.jitter > jitter_limit:
-            flags.append("jerky")
-            scores.append(0.5 * jitter_limit / m.jitter)
-        if m.max_jump > JUMP:
-            flags.append("command_jump")
-            scores.append(0.4)
-        idle = float((m.speed < IDLE_SPEED).mean())
-        if idle > IDLE_SHARE:
-            flags.append("idle")
-            scores.append(0.5)
+        checks, flags, text = [], [], {}
 
         # Only judge grasps when holding something is clearly part of the task.
         holding = np.mean([bool(x.holds) for x in everyone.values()])
         grasp_task = m.has_grip_signal and holding >= GRASP_TASK_SHARE
         if grasp_task:
+            checks.append(Check("Gripper closed on object", None, bool(m.holds)))
             if not m.holds:
                 flags.append("failed_grasp")
-                scores.append(0.1)
             elif len(m.holds) > 1:
                 flags.append("regrasp")
-                scores.append(0.6)
+                text["regrasp"] = f"{len(m.holds)} grasps"
+                checks.append(Check("Grasped in one go", None, False))
+
+        limit = max(JITTER_FLOOR, JITTER_RATIO * float(np.median([x.jitter for x in everyone.values()])))
+        checks.append(graded("Motion smoothness", m.jitter, [0, limit, 3 * limit], [1, 0.5, 0]))
+        if not checks[-1].ok:
+            flags.append("jerky")
+        checks.append(graded("Command continuity", m.max_jump, [JUMP / 2, JUMP, 3 * JUMP], [1, 0.5, 0]))
+        if not checks[-1].ok:
+            flags.append("command_jump")
+        idle = float((m.speed < IDLE_SPEED).mean())
+        checks.append(graded("Time in motion", idle, [IDLE_SHARE / 2, IDLE_SHARE, 1], [1, 0.5, 0]))
+        if not checks[-1].ok:
+            flags.append("idle")
+            text["idle"] = f"idle {idle * episode.duration_s:.1f} s"
+
+        score = min(c.score for c in checks if c.score is not None)
+        if "failed_grasp" in flags:
+            score = min(score, 0.1)
+        elif "regrasp" in flags:
+            score = min(score, 0.4)
         return ModuleResult(
-            round(min(scores), 3),
+            score,
             flags,
+            checks,
+            text,
             {
                 "jitter": round(m.jitter, 4),
-                "jitter_limit": round(jitter_limit, 4),
+                "jitter_limit": round(limit, 4),
                 "max_command_jump": round(m.max_jump, 3),
                 "idle_share": round(idle, 3),
                 "grasps": len(m.holds),

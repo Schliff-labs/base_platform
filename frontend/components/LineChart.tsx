@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export interface Series { name: string; values: number[] }
+export interface Series { name: string; values: number[]; color?: string }
 
 const PAD = { top: 10, right: 12, bottom: 22, left: 44 };
 
@@ -15,6 +15,7 @@ function ticks(min: number, max: number, count: number): number[] {
   return out;
 }
 
+const ink = (s: Series, i: number) => s.color ?? `var(--series-${i + 1})`;
 const short = (v: number) => (Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${+v.toFixed(2)}`);
 
 /** Lines over a shared x axis. `cursor` draws a playhead; clicking calls `onSeek`. */
@@ -58,7 +59,7 @@ export function LineChart({ x, series, height = 160, log = false, xUnit = "", cu
     <div className="chart" ref={box}>
       {series.length > 1 && (
         <ul className="legend">
-          {series.map((s, i) => <li key={s.name}><span style={{ background: `var(--series-${i + 1})` }} />{s.name}</li>)}
+          {series.map((s, i) => <li key={s.name}><span style={{ background: ink(s, i) }} />{s.name}</li>)}
         </ul>
       )}
       <svg
@@ -77,14 +78,14 @@ export function LineChart({ x, series, height = 160, log = false, xUnit = "", cu
         {ticks(x0, x1, 6).map((v) => <text key={v} x={px(v)} y={height - 5} textAnchor="middle">{short(v)}{xUnit}</text>)}
         {series.map((s, i) => (
           <polyline key={s.name} points={s.values.map((v, k) => `${px(x[k]).toFixed(1)},${py(v).toFixed(1)}`).join(" ")}
-            fill="none" stroke={`var(--series-${i + 1})`} strokeWidth={2} strokeLinejoin="round" />
+            fill="none" stroke={ink(s, i)} strokeWidth={2} strokeLinejoin="round" />
         ))}
         {cursor !== undefined && <line x1={px(cursor)} x2={px(cursor)} y1={PAD.top} y2={height - PAD.bottom} className="playhead" />}
         {hover !== null && hover < x.length && (
           <g pointerEvents="none">
             <line x1={px(x[hover])} x2={px(x[hover])} y1={PAD.top} y2={height - PAD.bottom} className="crosshair" />
             {series.map((s, i) => (
-              <circle key={s.name} cx={px(x[hover])} cy={py(s.values[hover])} r={4} fill={`var(--series-${i + 1})`} stroke="var(--surface)" strokeWidth={2} />
+              <circle key={s.name} cx={px(x[hover])} cy={py(s.values[hover])} r={4} fill={ink(s, i)} stroke="var(--surface)" strokeWidth={2} />
             ))}
           </g>
         )}
@@ -93,7 +94,7 @@ export function LineChart({ x, series, height = 160, log = false, xUnit = "", cu
         <div className="tooltip" style={px(x[hover]) > width / 2 ? { right: width - px(x[hover]) + 10 } : { left: px(x[hover]) + 10 }}>
           <b>{short(x[hover])}{xUnit}</b>
           {series.map((s, i) => (
-            <div key={s.name}><span style={{ background: `var(--series-${i + 1})` }} />{s.name}<em>{s.values[hover].toFixed(2)}</em></div>
+            <div key={s.name}><span style={{ background: ink(s, i) }} />{s.name}<em>{s.values[hover].toFixed(2)}</em></div>
           ))}
         </div>
       )}

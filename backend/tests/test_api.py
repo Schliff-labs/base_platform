@@ -81,3 +81,19 @@ def test_foreign_hostnames_are_refused(client):
 def test_training_never_uploads():
     args = command(TrainRun(dataset_id=1, steps=10), Dataset(name="x", root="/tmp/x_v1"))
     assert {"--policy.push_to_hub=false", "--trackio.enable=false"} <= set(args)
+
+
+def test_dataset_page_data(client, imported):
+    d = client.get(f"/api/datasets/{imported}").json()
+    assert [m["title"] for m in d["modules"]] == ["Ingest", "QA video", "QA motion", "Segment"]
+    assert all(m["done"] for m in d["modules"])
+    rows = client.get(f"/api/datasets/{imported}/episodes").json()
+    idle = next(r for r in rows if "idle" in r["flags"])
+    assert idle["flag_text"]["idle"].startswith("idle ")
+    # Scores and flags agree: below 0.5 exactly when something is flagged.
+    assert all((r["score"] < 0.5) == bool(r["flags"]) for r in rows)
+    client.patch(f"/api/episodes/{rows[0]['id']}", json={"status": "kept"})
+    left = client.get("/api/episodes", params={"status": "new", "dataset_id": imported}).json()
+    assert len(left) == len(rows) - 1
+    checks = [c for q in client.get(f"/api/episodes/{rows[0]['id']}").json()["qa"] for c in q["details"]["checks"]]
+    assert {"Sharpness", "Brightness", "Motion smoothness", "Gripper closed on object"} <= {c["name"] for c in checks}

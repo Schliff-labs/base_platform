@@ -1,4 +1,4 @@
-# Schliff Labs data platform
+# Schliff data platform
 
 Turns raw robot recordings into training-ready LeRobot datasets, and records whether that raised task success on the SO-101. Python pipeline and FastAPI in `backend/`, Next.js in `frontend/`.
 
@@ -22,10 +22,10 @@ There are no user accounts, so both servers listen on this computer only.
 ## From demos to a receipt
 
 1. Record with `lerobot-record`, then add the dataset folder in the UI. It is copied as **v1 raw**.
-2. Run the checks, draft the step labels, and review the episodes (`K` keep, `R` reject, space to play).
-3. Export. The kept episodes become **v2 curated**, a normal LeRobot v3 dataset.
+2. Choose **Run pipeline** to check quality and draft step labels, then work through the review queue (`K` keep, `R` reject, space to play).
+3. Choose **Export to LeRobot**. The kept episodes become **v2 curated**, a normal LeRobot v3 dataset.
 4. Train ACT on v1 and on v2 with the same steps, batch size and seed.
-5. Run 20 trials with each policy and enter the results. The training page shows the `lerobot-rollout` command. Run it from the conda environment that has the motor drivers; this project's own environment doesn't include them.
+5. Run 20 trials with each policy and enter the results under **Eval runs**. The training page shows the `lerobot-rollout` command. Run it from the conda environment that has the motor drivers; this project's own environment doesn't include them.
 
 The same steps without the UI:
 
@@ -61,6 +61,7 @@ from datalab.core.registry import ModuleResult, register
 @register
 class MyCheck:
     name = "my_check"
+    title = "My check"      # shown in the pipeline strip
     stage = "qa"            # or "segment"
     sources = ("teleop",)   # and/or "egocentric"
     description = "What it looks for"
@@ -73,6 +74,7 @@ class MyCheck:
 
 ## Limits
 
+- The test bench card only checks whether two USB serial devices are plugged in. It doesn't talk to the arms.
 - Egocentric video can be added and checked, but not labelled automatically or exported: it has no robot actions.
 - Step labels are written to `meta/datalab/segments.parquet` in the export. ACT ignores them.
 - Restarting the backend stops a running training.

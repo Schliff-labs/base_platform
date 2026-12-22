@@ -12,11 +12,11 @@ const signed = (x: number) => {
 
 function ResultBar({ name, r }: { name: string; r: Result }) {
   return (
-    <div className="result" title={`${r.successes} of ${r.trials} succeeded. 95% interval ${pct(r.low)} to ${pct(r.high)}`}>
+    <div className={`result ${name.endsWith("curated") ? "curated" : ""}`} title={`${r.successes} of ${r.trials} succeeded. 95% interval ${pct(r.low)} to ${pct(r.high)}`}>
       <span>{name}</span>
       <div className="track">
         <div className="fill" style={{ width: pct(r.rate) }} />
-        <div className="whisker" style={{ left: `${r.low * 100}%`, width: `${(r.high - r.low) * 100}%` }} />
+        <div className="range" style={{ left: `${r.low * 100}%`, width: `${(r.high - r.low) * 100}%` }} />
       </div>
       <span className="num">{r.successes}/{r.trials} <small>({pct(r.low)}–{pct(r.high)})</small></span>
     </div>
@@ -27,7 +27,7 @@ function Compare({ c }: { c: Comparison }) {
   const clear = c.low > 0 || c.high < 0;
   return (
     <div style={{ marginTop: 14 }}>
-      <p className="receipt num">{signed(c.diff)} points</p>
+      <p className="figure num">{signed(c.diff)} points</p>
       <p className="muted">v{c.raw_version} raw to v{c.curated_version} curated, {c.raw.policy.toUpperCase()}, {c.raw.train_steps.toLocaleString("en")} steps</p>
       <ResultBar name={`v${c.raw_version} raw`} r={c.raw} />
       <ResultBar name={`v${c.curated_version} curated`} r={c.curated} />
@@ -42,8 +42,8 @@ function Compare({ c }: { c: Comparison }) {
 function ReceiptCard({ r }: { r: Receipt }) {
   const measured = r.versions.filter((v) => v.results.length);
   return (
-    <div className="panel">
-      <h2>{r.name}</h2>
+    <div className="card">
+      <h2 className="mono">{r.name}</h2>
       {r.comparisons.map((c, i) => <Compare key={i} c={c} />)}
       {!r.comparisons.length && (
         <>
@@ -85,14 +85,14 @@ function Evals() {
   }
 
   return (
-    <div className="split" style={{ marginTop: 20 }}>
-      <div>
+    <div className="split">
+      <div className="stack">
         <ErrorNote>{receipts.error}</ErrorNote>
         {receipts.data?.map((r) => <ReceiptCard key={r.name} r={r} />)}
         {!!evals.data?.length && (
-          <div className="panel scroll">
-            <h2>All recorded trials</h2>
-            <table>
+          <section className="card table">
+            <header><h2>All recorded trials</h2></header>
+            <div className="scroll"><table>
               <thead><tr><th>Dataset</th><th>Steps</th><th>Result</th><th>Date</th><th>Notes</th><th /></tr></thead>
               <tbody>{evals.data.map((e) => (
                 <tr key={e.id}>
@@ -104,11 +104,11 @@ function Evals() {
                   <td><button className="small" onClick={() => api(`/evals/${e.id}`, "DELETE").then(reload, (x: Error) => setError(x.message))}>Remove</button></td>
                 </tr>
               ))}</tbody>
-            </table>
-          </div>
+            </table></div>
+          </section>
         )}
       </div>
-      <div className="panel">
+      <div className="card">
         <h2>Record trials</h2>
         <form key={`${from?.id}-${datasets.data?.length}`} onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
           <label>Trained on
@@ -134,8 +134,7 @@ function Evals() {
 export default function EvalsPage() {
   return (
     <>
-      <h1>Robot results</h1>
-      <p className="muted">Did curating the data raise task success?</p>
+      <div className="head"><div><h1>Eval runs</h1><p>Did curating the data raise task success on the robot?</p></div></div>
       <Suspense><Evals /></Suspense>
     </>
   );

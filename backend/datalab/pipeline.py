@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
 from pathlib import Path
 
 import pandas as pd
@@ -163,7 +164,9 @@ def run_modules(dataset_id: int, stage: str | None = None, names: list[str] | No
                     db.exec(delete(QAResult).where(QAResult.episode_id == ep.id, QAResult.module == module.name))
                     db.add(
                         QAResult(
-                            episode_id=ep.id, module=module.name, flags=result.flags, details=result.details,
+                            episode_id=ep.id, module=module.name, flags=result.flags,
+                            details=result.details
+                            | {"checks": [asdict(c) for c in result.checks], "flag_text": result.flag_text},
                             score=1.0 if result.score is None else result.score,
                         )
                     )  # fmt: skip

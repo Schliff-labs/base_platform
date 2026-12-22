@@ -4,7 +4,7 @@ import threading
 import urllib.request
 
 from datalab.config import subdir
-from datalab.core.registry import ModuleResult, register
+from datalab.core.registry import Check, ModuleResult, register
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -16,6 +16,7 @@ MIN_SHARE = 0.5
 @register
 class QaHands:
     name = "qa_hands"
+    title = "QA hands"
     stage = "qa"
     sources = ("egocentric",)
     description = "Share of frames with a hand in view"
@@ -41,7 +42,7 @@ class QaHands:
         try:
             import mediapipe as mp
         except ImportError:
-            return ModuleResult(None, [], {"skipped": "install the hands extra: uv sync --extra hands"})
+            return ModuleResult(details={"skipped": "install the hands extra: uv sync --extra hands"})
         frames = ctx.frames(episode, "video", fps=2)
         with self._lock:  # the detector is not thread-safe
             self._detector = self._detector or self._load()
@@ -51,4 +52,10 @@ class QaHands:
             ]
         share = sum(seen) / max(len(seen), 1)
         flags = ["hands_not_visible"] if share < MIN_SHARE else []
-        return ModuleResult(round(share, 3), flags, {"hands_visible_share": round(share, 3), "frames": len(seen)})
+        return ModuleResult(
+            round(share, 3),
+            flags,
+            [Check("Hands in view", round(share, 2), not flags)],
+            {"hands_not_visible": f"hands seen {share:.0%}"},
+            {"hands_visible_share": round(share, 3), "frames": len(seen)},
+        )

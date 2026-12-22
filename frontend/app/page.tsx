@@ -1,10 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ErrorNote, Flag, Progress } from "@/components/ui";
-import { api, finishJob, minutes, useApi, type DatasetSummary, type Job } from "@/lib/api";
+import { ErrorNote, Meter } from "@/components/ui";
+import { api, finishJob, minutes, plural, useApi, type DatasetSummary, type Job } from "@/lib/api";
 
 function AddDataset() {
   const router = useRouter();
@@ -34,11 +34,11 @@ function AddDataset() {
   }
 
   return (
-    <div className="panel">
+    <section className="card">
       <h2>Add recordings</h2>
       <form onSubmit={(e) => { e.preventDefault(); void submit(new FormData(e.currentTarget)); }}>
-        <div className="row">
-          <button type="button" aria-pressed={source === "teleop"} onClick={() => setSource("teleop")}>Robot demos</button>
+        <div className="tabs" style={{ justifySelf: "start" }}>
+          <button type="button" aria-pressed={source === "teleop"} onClick={() => setSource("teleop")}>Teleop</button>
           <button type="button" aria-pressed={source === "egocentric"} onClick={() => setSource("egocentric")}>Egocentric video</button>
         </div>
         {source === "teleop" ? (
@@ -49,13 +49,13 @@ function AddDataset() {
         ) : (
           <label>Video files<input name="files" type="file" accept="video/*" multiple required /></label>
         )}
-        <label>Name<input name="name" required maxLength={80} placeholder="lego_in_box" /></label>
+        <label>Name<input name="name" required maxLength={80} placeholder="screw_pick" /></label>
         <label>Task sentence<input name="task" placeholder={source === "teleop" ? "Taken from the recording if empty" : "Tighten the pipe fitting"} /></label>
         <label className="check"><input type="checkbox" name="consent" />Everyone recorded agreed to this use. Without it, nothing can be exported.</label>
         <button className="primary" disabled={!!busy}>{busy ? `${busy}…` : "Add"}</button>
         <ErrorNote>{error}</ErrorNote>
       </form>
-    </div>
+    </section>
   );
 }
 
@@ -64,38 +64,32 @@ export default function Home() {
   const router = useRouter();
   return (
     <>
-      <h1>Datasets</h1>
+      <div className="head"><h1>Datasets</h1></div>
       <ErrorNote>{error}</ErrorNote>
-      <div className="split" style={{ marginTop: 20 }}>
-        <div className="panel scroll">
-          {data?.length === 0 && <p className="muted">No datasets yet. Add a LeRobot recording to start.</p>}
+      <div className="split">
+        <section className="card table">
+          {data?.length === 0 && <p className="empty">No datasets yet. Add a LeRobot recording to start.</p>}
           {!!data?.length && (
-            <table>
-              <thead><tr><th>Dataset</th><th>Episodes</th><th>Length</th><th>Reviewed</th><th>Quality flags</th></tr></thead>
-              <tbody>
-                {data.map((d) => (
-                  <tr key={d.id} className="link" onClick={() => router.push(`/datasets/${d.id}`)}>
-                    <td>
-                      <Link href={`/datasets/${d.id}`}>{d.name}</Link> <span className="badge">v{d.version} {d.kind}</span>
-                      <br /><small>{d.task}</small>
-                    </td>
-                    <td className="num">{d.episodes}</td>
-                    <td className="num">{minutes(d.duration_s)}</td>
-                    <td style={{ minWidth: 110 }}>
-                      <Progress value={(d.status.kept + d.status.rejected) / d.episodes} label={`${d.status.kept} kept, ${d.status.rejected} rejected`} />
-                    </td>
-                    <td>
-                      <div className="row">
-                        {Object.entries(d.flags).map(([f, n]) => <Flag key={f} name={f} count={n} />)}
-                        {!d.checked ? <span className="muted">not checked</span> : !d.flagged && <span className="muted">none</span>}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Dataset</th><th>Version</th><th>Episodes</th><th>Length</th><th>QA pass rate</th><th>To review</th></tr></thead>
+                <tbody>
+                  {data.map((d) => (
+                    <tr key={d.id} className="link" onClick={() => router.push(`/datasets/${d.id}`)}>
+                      <td style={{ overflowWrap: "anywhere" }}><Link className="mono" href={`/datasets/${d.id}`}>{d.name}</Link><br /><small>{d.task}</small></td>
+                      <td style={{ whiteSpace: "nowrap" }}>v{d.version} {d.kind}</td>
+                      <td className="num">{d.episodes}</td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>{minutes(d.duration_s)}</td>
+                      <td>{d.checked ? <div className="score num"><Meter value={1 - d.flagged / d.checked} label="QA pass rate" />{Math.round((1 - d.flagged / d.checked) * 100)}%</div> : <span className="muted">not checked</span>}</td>
+                      <td className="num">{d.kind === "raw" ? d.status.new || "—" : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
+          {!!data?.length && <p className="empty" style={{ padding: "10px 16px", borderTop: "1px solid var(--line)" }}><small>{plural(data.reduce((n, d) => n + (d.kind === "raw" ? d.episodes : 0), 0), "raw episode")}</small></p>}
+        </section>
         <AddDataset />
       </div>
     </>

@@ -4,19 +4,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LineChart } from "@/components/LineChart";
-import { ErrorNote, Flag, StatusBadge, segmentColor } from "@/components/ui";
-import { LABELS, api, human, useApi, type EpisodeDetail, type Label, type Segment, type Status } from "@/lib/api";
+import { QaChecks } from "@/components/QaChecks";
+import { TaskInput } from "@/components/TaskInput";
+import { ErrorNote, SegmentBar, StatusText } from "@/components/ui";
+import { LABELS, api, cameraName, episodeName, human, useApi, type EpisodeDetail, type Label, type Segment, type Status } from "@/lib/api";
 
 const jointName = (n: string) => human(n.replace(/\.pos$/, ""));
-
-function Details({ value }: { value: Record<string, unknown> }) {
-  const flat: [string, unknown][] = Object.entries(value).flatMap(([k, v]) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.entries(v as Record<string, unknown>).flatMap(([camera, m]): [string, unknown][] =>
-          m && typeof m === "object" ? Object.entries(m).map(([kk, vv]) => [`${camera.split(".").pop()}: ${kk}`, vv]) : [[camera, m]])
-      : [[k, v]]);
-  return <dl>{flat.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{human(k)}</dt><dd>{String(v)}</dd></div>)}</dl>;
-}
 
 function SegmentEditor({ ep, time, onSaved }: { ep: EpisodeDetail; time: number; onSaved: () => void }) {
   const [draft, setDraft] = useState<Segment[]>(ep.segments);
@@ -44,8 +37,8 @@ function SegmentEditor({ ep, time, onSaved }: { ep: EpisodeDetail; time: number;
   }
 
   return (
-    <div className="panel">
-      <h2>Step labels</h2>
+    <section className="card">
+      <h2>Edit labels</h2>
       {draft.map((s, i) => (
         <div className="segedit" key={i}>
           <select aria-label="Label" value={s.label} onChange={(e) => set(i, { label: e.target.value as Label })}>
@@ -62,8 +55,8 @@ function SegmentEditor({ ep, time, onSaved }: { ep: EpisodeDetail; time: number;
         {dirty && <button className="small primary" onClick={save}>Save labels</button>}
         {dirty && <button className="small" onClick={() => setDraft(ep.segments)}>Undo</button>}
       </div>
-      <ErrorNote>{error}</ErrorNote>
-    </div>
+      {error && <p className="fail" style={{ marginTop: 8 }}>{error}</p>}
+    </section>
   );
 }
 
@@ -137,88 +130,67 @@ export default function EpisodePage() {
 
   return (
     <>
+      <p className="crumbs"><Link href="/">Datasets</Link> / <Link href={`/datasets/${ep.dataset.id}`}>{ep.dataset.name} v{ep.dataset.version}</Link> / {episodeName(ep)}</p>
       <div className="head">
-        <div>
-          <p><Link href={`/datasets/${ep.dataset.id}`}>{ep.dataset.name} v{ep.dataset.version}</Link></p>
-          <h1>Episode {ep.index} <StatusBadge status={ep.status} /></h1>
-        </div>
+        <div className="row"><h1 className="mono">{episodeName(ep)}</h1><StatusText status={ep.status} /></div>
         <div className="row">
-          <button disabled={!ep.prev_id} onClick={() => go(ep.prev_id)}>Previous <kbd>←</kbd></button>
-          <button disabled={!ep.next_id} onClick={() => go(ep.next_id)}>Next <kbd>→</kbd></button>
-          {editable && <button onClick={() => decide("rejected")}>Reject <kbd>R</kbd></button>}
-          {editable && <button className="primary" onClick={() => decide("kept")}>Keep <kbd>K</kbd></button>}
+          <button disabled={!ep.prev_id} title="Shortcut: left arrow" onClick={() => go(ep.prev_id)}>Previous</button>
+          <button disabled={!ep.next_id} title="Shortcut: right arrow" onClick={() => go(ep.next_id)}>Next</button>
+          {editable && <button title="Shortcut: R" onClick={() => decide("rejected")}>Reject</button>}
+          {editable && <button className="light" title="Shortcut: K" onClick={() => decide("kept")}>Keep</button>}
         </div>
       </div>
       <ErrorNote>{problem || error}</ErrorNote>
 
-      <div className="split" style={{ marginTop: 20 }}>
-        <div>
-          <div className="panel">
-            <div className="videos">
-              {ep.cameras.map((c, i) => (
-                <figure key={`${ep.id}-${c}`}>
+      <div className="split">
+        <section className="card">
+          <div className="videos">
+            {ep.cameras.map((c, i) => (
+              <figure key={`${ep.id}-${c}`}>
+                <div className="player">
                   <video
                     ref={(el) => { videos.current[i] = el; }} src={`/api/episodes/${ep.id}/video/${c}`}
                     muted playsInline preload="auto" onClick={toggle}
                     onPlay={i ? undefined : () => setPlaying(true)} onPause={i ? undefined : () => setPlaying(false)}
                     onLoadedMetadata={i ? undefined : () => setTime(0)}
-                    onError={() => setProblem(`The ${c.split(".").pop()} video could not be loaded`)}
+                    onError={() => setProblem(`The ${cameraName(c)} video could not be loaded`)}
                   />
-                  <figcaption><small>{human(c.split(".").pop()!)} camera</small></figcaption>
-                </figure>
-              ))}
-            </div>
-            <div className="row" style={{ margin: "12px 0" }}>
-              <button onClick={toggle}>{playing ? "Pause" : "Play"} <kbd>space</kbd></button>
-              <span className="num muted">{time.toFixed(1)} / {ep.duration_s.toFixed(1)} s</span>
-            </div>
-            <div className="timeline" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * ep.duration_s); }}>
-              {ep.segments.map((s, i) => (
-                <button key={i} title={`${s.label} ${s.t_start.toFixed(2)}–${s.t_end.toFixed(2)} s`} onClick={(e) => { e.stopPropagation(); seek(s.t_start); }}
-                  style={{ left: `${(s.t_start / ep.duration_s) * 100}%`, width: `${((s.t_end - s.t_start) / ep.duration_s) * 100}%`, background: segmentColor(s.label) }}>
-                  {s.t_end - s.t_start > ep.duration_s * 0.08 && s.label}
-                </button>
-              ))}
-              <i style={{ left: `${Math.min(100, (time / ep.duration_s) * 100)}%` }} />
-            </div>
-            {sig?.state && g >= 0 && (
-              <>
-                <h3 style={{ marginTop: 18 }}>Gripper opening</h3>
-                <small>When the measured line stays above the commanded one, the jaws are closed on an object.</small>
-                <LineChart label="Gripper opening, measured and commanded" x={sig.t} xUnit=" s" cursor={time} onSeek={seek}
-                  series={[{ name: "measured", values: sig.state[g] }, ...(sig.action ? [{ name: "commanded", values: sig.action[g] }] : [])]} />
-              </>
-            )}
-            {sig?.state && (
-              <>
-                <h3 style={{ marginTop: 18 }}>Arm joints, measured</h3>
-                <LineChart label="Arm joint positions" x={sig.t} xUnit=" s" cursor={time} onSeek={seek} height={200}
-                  series={arm.map(({ n, i }) => ({ name: jointName(n), values: sig.state![i] }))} />
-              </>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="panel">
-            <h2>Task sentence</h2>
-            <input key={`${ep.id}-${ep.task}`} defaultValue={ep.task} aria-label="Task sentence" disabled={!editable}
-              onBlur={(e) => { if (e.target.value !== ep.task) void patch({ task: e.target.value }); }}
-              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-            <label className="check" style={{ marginTop: 10 }}>
-              <input type="checkbox" checked={ep.consent} disabled={!editable} onChange={(e) => patch({ consent: e.target.checked })} />Consent on record
-            </label>
-          </div>
-          <div className="panel">
-            <h2>Quality checks</h2>
-            {!ep.qa.length && <p className="muted">Not checked yet. Run the checks from the dataset page.</p>}
-            {ep.qa.map((q) => (
-              <details key={q.module} open={q.flags.length > 0}>
-                <summary><span className="row" style={{ display: "inline-flex" }}>{human(q.module)} {q.flags.length ? q.flags.map((f) => <Flag key={f} name={f} />) : <span className="badge good"><i aria-hidden>✓</i>ok</span>}</span></summary>
-                <Details value={q.details} />
-              </details>
+                </div>
+                <figcaption><small>{cameraName(c)} cam</small></figcaption>
+              </figure>
             ))}
           </div>
+          <div className="playbar">
+            <button className="small" onClick={toggle}>{playing ? "Pause" : "Play"}</button>
+            <span className="mono muted">{time.toFixed(1)} / {ep.duration_s.toFixed(1)} s</span>
+          </div>
+          <div style={{ margin: "0 12px 0 44px" }}><SegmentBar segments={ep.segments} duration={ep.duration_s} time={time} onSeek={seek} /></div>
+          {sig?.state && g >= 0 && (
+            <>
+              <h3>Gripper opening. Where measured stays above commanded, the jaws are closed on an object.</h3>
+              <LineChart label="Gripper opening, measured and commanded" x={sig.t} xUnit=" s" cursor={time} onSeek={seek}
+                series={[{ name: "measured", values: sig.state[g], color: "var(--lime)" }, ...(sig.action ? [{ name: "commanded", values: sig.action[g], color: "#8b8f9a" }] : [])]} />
+            </>
+          )}
+          {sig?.state && (
+            <>
+              <h3>Arm joints, measured</h3>
+              <LineChart label="Arm joint positions" x={sig.t} xUnit=" s" cursor={time} onSeek={seek} height={200}
+                series={arm.map(({ n, i }) => ({ name: jointName(n), values: sig.state![i] }))} />
+            </>
+          )}
+        </section>
+
+        <div className="stack">
+          <section className="card">
+            <h2>QA checks</h2>
+            <QaChecks qa={ep.qa} />
+            <h3>Task sentence</h3>
+            <TaskInput ep={ep} onSaved={reload} onError={setProblem} />
+            <label className="check" style={{ marginTop: 12 }}>
+              <input type="checkbox" checked={ep.consent} disabled={!editable} onChange={(e) => patch({ consent: e.target.checked })} />Consent on record
+            </label>
+          </section>
           {editable && <SegmentEditor key={`${ep.id}-${ep.segments.map((s) => s.id).join()}`} ep={ep} time={time} onSaved={reload} />}
         </div>
       </div>

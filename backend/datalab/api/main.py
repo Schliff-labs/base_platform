@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from sqlmodel import Session, select
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from datalab import config, evals, jobs, pipeline, training
+from datalab import bench, config, evals, jobs, pipeline, training
 from datalab.core.context import Context
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError
@@ -59,6 +59,26 @@ def _editable(db: Session, episode: Episode) -> None:
 # ---------- datasets ----------
 
 
+def _module_state(db: Session, d: Dataset, rows: list[dict]) -> list[dict]:
+    """The dataset's pipeline steps, and whether each has covered every episode."""
+    in_dataset = select(Episode.id).where(Episode.dataset_id == d.id)
+    covered: dict[str, int] = {}
+    for name in db.exec(select(QAResult.module).where(QAResult.episode_id.in_(in_dataset))):
+        covered[name] = covered.get(name, 0) + 1
+    order = ["ingest_meta", "qa_video", "qa_motion", "qa_hands"]
+    steps = [m for m in modules().values() if d.source in m.sources]
+    steps.sort(key=lambda m: (m.stage != "qa", order.index(m.name) if m.name in order else len(order)))
+    return [
+        {
+            "name": m.name,
+            "title": m.title,
+            "stage": m.stage,
+            "done": covered.get(m.name, 0) == len(rows) if m.stage == "qa" else any(r["segments"] for r in rows),
+        }
+        for m in steps
+    ]
+
+
 def _episode_rows(db: Session, dataset_id: int) -> list[dict]:
     episodes = db.exec(select(Episode).where(Episode.dataset_id == dataset_id).order_by(Episode.index)).all()
     in_dataset = select(Episode.id).where(Episode.dataset_id == dataset_id)
@@ -73,6 +93,7 @@ def _episode_rows(db: Session, dataset_id: int) -> list[dict]:
         | {
             "score": min((r.score for r in qa[e.id]), default=None) if e.id in qa else None,
             "flags": sorted({f for r in qa.get(e.id, []) for f in r.flags}),
+            "flag_text": {k: v for r in qa.get(e.id, []) for k, v in r.details.get("flag_text", {}).items()},
             "segments": segments.get(e.id, []),
         }
         for e in episodes
@@ -88,6 +109,7 @@ def _summary(db: Session, d: Dataset) -> dict:
     return d.model_dump() | {
         "episodes": len(rows),
         "duration_s": sum(r["duration_s"] for r in rows),
+        "kept_s": sum(r["duration_s"] for r in rows if r["status"] == "kept"),
         "frames": sum(r["n_frames"] for r in rows),
         "status": {s: sum(r["status"] == s for r in rows) for s in ("new", "kept", "rejected")},
         "checked": sum(r["score"] is not None for r in rows),
@@ -108,7 +130,12 @@ def get_dataset(dataset_id: int):
     with session() as db:
         d = _get(db, Dataset, dataset_id)
         family = db.exec(select(Dataset).where(Dataset.name == d.name).order_by(Dataset.version)).all()
+        parent = db.get(Dataset, d.parent_id) if d.parent_id else None
+        rows = _episode_rows(db, d.id)
         return _summary(db, d) | {
+            "parent": parent and _summary(db, parent),
+            "cameras": Context(d, []).cameras(Episode(source=d.source)),
+            "modules": _module_state(db, d, rows),
             "versions": [{"id": v.id, "version": v.version, "kind": v.kind} for v in family],
             "train_runs": len(db.exec(select(TrainRun.id).where(TrainRun.dataset_id == d.id)).all()),
             "evals": len(db.exec(select(EvalRun.id).where(EvalRun.dataset_id == d.id)).all()),
@@ -158,14 +185,19 @@ def upload_videos(
 
 
 class RunModules(BaseModel):
-    stage: Literal["qa", "segment"]
+    stage: Literal["qa", "segment", "all"] = "all"
+    module: str | None = None  # just this one
 
 
 @app.post("/api/datasets/{dataset_id}/run", status_code=202)
 def run_modules(dataset_id: int, body: RunModules) -> Job:
     with session() as db:
         _get(db, Dataset, dataset_id)
-    return jobs.submit(body.stage, dataset_id, lambda p: pipeline.run_modules(dataset_id, body.stage, progress=p))
+    if body.module and body.module not in modules():
+        raise HTTPException(404, f"No module {body.module}")
+    stage = None if body.stage == "all" else body.stage
+    names = [body.module] if body.module else None
+    return jobs.submit("run", dataset_id, lambda p: pipeline.run_modules(dataset_id, stage, names, p))
 
 
 @app.post("/api/datasets/{dataset_id}/apply-suggestions")
@@ -186,12 +218,32 @@ def export(dataset_id: int) -> Job:
 @app.get("/api/modules")
 def list_modules():
     return [
-        {"name": m.name, "stage": m.stage, "sources": m.sources, "description": m.description}
+        {"name": m.name, "title": m.title, "stage": m.stage, "sources": m.sources, "description": m.description}
         for m in modules().values()
     ]
 
 
 # ---------- episodes ----------
+
+
+@app.get("/api/episodes")
+def all_episodes(status: Literal["new", "kept", "rejected"] | None = None, dataset_id: int | None = None):
+    """Raw recordings across datasets. Curated versions hold copies, so they are left out."""
+    with session() as db:
+        query = select(Dataset).where(Dataset.kind == "raw").order_by(Dataset.name)
+        if dataset_id:
+            query = query.where(Dataset.id == dataset_id)
+        return [
+            r | {"dataset": {"id": d.id, "name": d.name, "version": d.version, "kind": d.kind}}
+            for d in db.exec(query)
+            for r in _episode_rows(db, d.id)
+            if status is None or r["status"] == status
+        ]
+
+
+@app.get("/api/bench")
+def test_bench():
+    return bench.status()
 
 
 def _downsample(sig, points: int = 300) -> dict:

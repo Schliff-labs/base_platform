@@ -2,12 +2,13 @@
 
 import numpy as np
 
-from datalab.core.registry import ModuleResult, register
+from datalab.core.registry import Check, ModuleResult, register
 
 
 @register
 class IngestMeta:
     name = "ingest_meta"
+    title = "Ingest"
     stage = "qa"
     sources = ("teleop", "egocentric")
     description = "Consent, dropped frames, invalid sensor values, video length"
@@ -29,4 +30,8 @@ class IngestMeta:
                 if abs(ctx.clip(episode, camera).duration * episode.fps - episode.n_frames) > 1.5:
                     flags.append("video_length_mismatch")
                     break
-        return ModuleResult(0.0 if flags else 1.0, flags, details)
+        checks = [
+            Check("Consent on record", None, episode.consent),
+            Check("Recording complete", None, not set(flags) - {"no_consent"}),
+        ]
+        return ModuleResult(0.0 if flags else 1.0, flags, checks, details=details)

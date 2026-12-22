@@ -13,6 +13,7 @@ from datalab.core.registry import ModuleResult, register
 @register
 class SegmentGrasp:
     name = "segment_grasp"
+    title = "Segment"
     stage = "segment"
     sources = ("teleop",)
     description = "Drafts reach / grasp / move / place / release from the gripper"
