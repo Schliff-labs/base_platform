@@ -1,0 +1,409 @@
+"""HTTP API. Runs on this machine only and has no user accounts, so keep it on localhost."""
+
+import itertools
+import logging
+import shutil
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+
+import numpy as np
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import delete
+from sqlmodel import Session, select
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from datalab import config, evals, jobs, pipeline, training
+from datalab.core.context import Context
+from datalab.core.db import session
+from datalab.core.lerobot_io import DatasetError
+from datalab.core.models import SEGMENT_LABELS, Dataset, Episode, EvalRun, Job, QAResult, Segment, TrainRun
+from datalab.core.registry import modules
+from datalab.core.video import VideoError, browser_preview
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    logging.basicConfig(level=logging.INFO)
+    jobs.recover()
+    training.recover()
+    yield
+    training.shutdown()
+
+
+app = FastAPI(title="Schliff Labs data platform", lifespan=lifespan)
+# Stops other websites from reaching the API through a hostname they control.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+
+
+@app.exception_handler(DatasetError)
+async def _dataset_error(_: Request, exc: DatasetError):
+    return JSONResponse({"detail": str(exc)}, 400)
+
+
+def _get(db: Session, model, id_: int):
+    row = db.get(model, id_)
+    if row is None:
+        raise HTTPException(404, f"{model.__name__} {id_} not found")
+    return row
+
+
+def _editable(db: Session, episode: Episode) -> None:
+    if _get(db, Dataset, episode.dataset_id).kind != "raw":
+        raise HTTPException(409, "Curated versions are frozen. Edit the raw version and export again.")
+
+
+# ---------- datasets ----------
+
+
+def _episode_rows(db: Session, dataset_id: int) -> list[dict]:
+    episodes = db.exec(select(Episode).where(Episode.dataset_id == dataset_id).order_by(Episode.index)).all()
+    in_dataset = select(Episode.id).where(Episode.dataset_id == dataset_id)
+    qa: dict[int, list[QAResult]] = {}
+    for r in db.exec(select(QAResult).where(QAResult.episode_id.in_(in_dataset))):
+        qa.setdefault(r.episode_id, []).append(r)
+    segments: dict[int, list[Segment]] = {}
+    for s in db.exec(select(Segment).where(Segment.episode_id.in_(in_dataset)).order_by(Segment.t_start)):
+        segments.setdefault(s.episode_id, []).append(s)
+    return [
+        e.model_dump()
+        | {
+            "score": min((r.score for r in qa[e.id]), default=None) if e.id in qa else None,
+            "flags": sorted({f for r in qa.get(e.id, []) for f in r.flags}),
+            "segments": segments.get(e.id, []),
+        }
+        for e in episodes
+    ]
+
+
+def _summary(db: Session, d: Dataset) -> dict:
+    rows = _episode_rows(db, d.id)
+    flags: dict[str, int] = {}
+    for r in rows:
+        for f in r["flags"]:
+            flags[f] = flags.get(f, 0) + 1
+    return d.model_dump() | {
+        "episodes": len(rows),
+        "duration_s": sum(r["duration_s"] for r in rows),
+        "frames": sum(r["n_frames"] for r in rows),
+        "status": {s: sum(r["status"] == s for r in rows) for s in ("new", "kept", "rejected")},
+        "checked": sum(r["score"] is not None for r in rows),
+        "flagged": sum(bool(r["flags"]) for r in rows),
+        "labelled": sum(bool(r["segments"]) for r in rows),
+        "flags": flags,
+    }
+
+
+@app.get("/api/datasets")
+def list_datasets():
+    with session() as db:
+        return [_summary(db, d) for d in db.exec(select(Dataset).order_by(Dataset.name, Dataset.version))]
+
+
+@app.get("/api/datasets/{dataset_id}")
+def get_dataset(dataset_id: int):
+    with session() as db:
+        d = _get(db, Dataset, dataset_id)
+        family = db.exec(select(Dataset).where(Dataset.name == d.name).order_by(Dataset.version)).all()
+        return _summary(db, d) | {
+            "versions": [{"id": v.id, "version": v.version, "kind": v.kind} for v in family],
+            "train_runs": len(db.exec(select(TrainRun.id).where(TrainRun.dataset_id == d.id)).all()),
+            "evals": len(db.exec(select(EvalRun.id).where(EvalRun.dataset_id == d.id)).all()),
+        }
+
+
+@app.get("/api/datasets/{dataset_id}/episodes")
+def list_episodes(dataset_id: int):
+    with session() as db:
+        _get(db, Dataset, dataset_id)
+        return _episode_rows(db, dataset_id)
+
+
+class ImportLeRobot(BaseModel):
+    path: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=80)
+    task: str = ""
+    consent: bool = False
+
+
+@app.post("/api/datasets/import", status_code=202)
+def import_lerobot(body: ImportLeRobot) -> Job:
+    return jobs.submit(
+        "ingest", None, lambda p: pipeline.ingest_lerobot(body.path, body.name, body.consent, body.task, p)
+    )
+
+
+@app.post("/api/datasets/upload", status_code=201)
+def upload_videos(
+    files: Annotated[list[UploadFile], File()],
+    name: Annotated[str, Form(min_length=1, max_length=80)],
+    task: Annotated[str, Form()] = "",
+    consent: Annotated[bool, Form()] = False,
+):
+    tmp = config.subdir("uploads") / uuid.uuid4().hex
+    tmp.mkdir()
+    try:
+        saved = []
+        for i, f in enumerate(files):
+            path = tmp / str(i)
+            with path.open("wb") as out:
+                shutil.copyfileobj(f.file, out)
+            saved.append((Path(f.filename or "video.mp4").name, path))
+        return pipeline.ingest_videos(saved, name, consent, task)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class RunModules(BaseModel):
+    stage: Literal["qa", "segment"]
+
+
+@app.post("/api/datasets/{dataset_id}/run", status_code=202)
+def run_modules(dataset_id: int, body: RunModules) -> Job:
+    with session() as db:
+        _get(db, Dataset, dataset_id)
+    return jobs.submit(body.stage, dataset_id, lambda p: pipeline.run_modules(dataset_id, body.stage, progress=p))
+
+
+@app.post("/api/datasets/{dataset_id}/apply-suggestions")
+def apply_suggestions(dataset_id: int):
+    with session() as db:
+        if _get(db, Dataset, dataset_id).kind != "raw":
+            raise HTTPException(409, "Curated versions are frozen")
+    return pipeline.apply_suggestions(dataset_id)
+
+
+@app.post("/api/datasets/{dataset_id}/export", status_code=202)
+def export(dataset_id: int) -> Job:
+    with session() as db:
+        _get(db, Dataset, dataset_id)
+    return jobs.submit("export", dataset_id, lambda p: pipeline.export(dataset_id, p))
+
+
+@app.get("/api/modules")
+def list_modules():
+    return [
+        {"name": m.name, "stage": m.stage, "sources": m.sources, "description": m.description}
+        for m in modules().values()
+    ]
+
+
+# ---------- episodes ----------
+
+
+def _downsample(sig, points: int = 300) -> dict:
+    pick = np.unique(np.linspace(0, len(sig.t) - 1, min(points, len(sig.t))).astype(int))
+
+    def series(array):
+        return None if array is None else np.nan_to_num(array[pick]).round(3).T.tolist()
+
+    t = (sig.t - sig.t[0])[pick].round(3).tolist()
+    return {"t": t, "names": sig.names, "state": series(sig.state), "action": series(sig.action)}
+
+
+@app.get("/api/episodes/{episode_id}")
+def get_episode(episode_id: int):
+    with session() as db:
+        e = _get(db, Episode, episode_id)
+        d = _get(db, Dataset, e.dataset_id)
+        ctx = Context(d, [e])
+        sig = ctx.signals(e)
+        order = list(db.exec(select(Episode.id).where(Episode.dataset_id == d.id).order_by(Episode.index)))
+        at = order.index(e.id)
+        return e.model_dump() | {
+            "dataset": d,
+            "cameras": ctx.cameras(e),
+            "segments": db.exec(select(Segment).where(Segment.episode_id == e.id).order_by(Segment.t_start)).all(),
+            "qa": db.exec(select(QAResult).where(QAResult.episode_id == e.id).order_by(QAResult.module)).all(),
+            "signals": _downsample(sig) if sig else None,
+            "prev_id": order[at - 1] if at else None,
+            "next_id": order[at + 1] if at + 1 < len(order) else None,
+        }
+
+
+class EpisodePatch(BaseModel):
+    status: Literal["new", "kept", "rejected"] | None = None
+    task: str | None = None
+    consent: bool | None = None
+
+
+@app.patch("/api/episodes/{episode_id}")
+def patch_episode(episode_id: int, body: EpisodePatch) -> Episode:
+    with session() as db:
+        e = _get(db, Episode, episode_id)
+        _editable(db, e)
+        for key, value in body.model_dump(exclude_none=True).items():
+            setattr(e, key, value)
+        db.add(e)
+        db.commit()
+        return e
+
+
+class SegmentIn(BaseModel):
+    t_start: float = Field(ge=0)
+    t_end: float
+    label: Literal[SEGMENT_LABELS]
+    text: str = ""
+
+    @model_validator(mode="after")
+    def _ordered(self):
+        if self.t_end <= self.t_start:
+            raise ValueError("a segment must end after it starts")
+        return self
+
+
+@app.put("/api/episodes/{episode_id}/segments")
+def put_segments(episode_id: int, body: list[SegmentIn]) -> list[Segment]:
+    with session() as db:
+        e = _get(db, Episode, episode_id)
+        _editable(db, e)
+        body = sorted(body, key=lambda s: s.t_start)
+        if body and body[-1].t_end > e.duration_s + 0.05:
+            raise HTTPException(422, "A segment ends after the episode does")
+        if any(a.t_end > b.t_start + 1e-3 for a, b in itertools.pairwise(body)):
+            raise HTTPException(422, "Segments overlap")
+        db.exec(delete(Segment).where(Segment.episode_id == e.id))
+        rows = [Segment(episode_id=e.id, origin="manual", **s.model_dump()) for s in body]
+        db.add_all(rows)
+        db.commit()
+        return rows
+
+
+@app.get("/api/episodes/{episode_id}/video/{camera}")
+def episode_video(episode_id: int, camera: str):
+    with session() as db:
+        e = _get(db, Episode, episode_id)
+        ctx = Context(_get(db, Dataset, e.dataset_id), [e])
+    if camera not in ctx.cameras(e):
+        raise HTTPException(404, f"No camera {camera}")
+    try:
+        path = browser_preview(ctx.clip(e, camera), config.subdir("previews") / f"{e.checksum[:32]}_{camera}.mp4")
+    except VideoError as exc:
+        raise HTTPException(500, f"Could not decode the video: {exc}") from exc
+    return FileResponse(path, media_type="video/mp4")
+
+
+# ---------- jobs ----------
+
+
+@app.get("/api/jobs")
+def list_jobs(limit: int = 20) -> list[Job]:
+    with session() as db:
+        return db.exec(select(Job).order_by(Job.id.desc()).limit(min(limit, 100))).all()
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: int) -> Job:
+    with session() as db:
+        return _get(db, Job, job_id)
+
+
+# ---------- training ----------
+
+
+class TrainRequest(BaseModel):
+    dataset_id: int
+    steps: int = Field(ge=1, le=1_000_000)
+    batch_size: int = Field(default=8, ge=1, le=256)
+    seed: int = 1000
+    device: Literal["mps", "cpu", "cuda"] = "mps"
+
+
+def _run_view(db: Session, run: TrainRun) -> dict:
+    d = db.get(Dataset, run.dataset_id)
+    curve = training.loss_curve(run)
+    return run.model_dump() | {
+        "dataset": {"id": d.id, "name": d.name, "version": d.version, "kind": d.kind},
+        "step": run.steps if run.status == "done" else (curve[-1]["step"] if curve else 0),
+        "loss": curve[-1]["loss"] if curve else None,
+    }
+
+
+@app.get("/api/train-runs")
+def list_train_runs():
+    with session() as db:
+        return [_run_view(db, r) for r in db.exec(select(TrainRun).order_by(TrainRun.id.desc()))]
+
+
+@app.post("/api/train-runs", status_code=201)
+def start_training(body: TrainRequest):
+    with session() as db:
+        _get(db, Dataset, body.dataset_id)
+    run = training.start(**body.model_dump())
+    with session() as db:
+        return _run_view(db, run)
+
+
+@app.get("/api/train-runs/{run_id}")
+def get_train_run(run_id: int):
+    with session() as db:
+        run = _get(db, TrainRun, run_id)
+        path = training.log_path(run.id)
+        log = path.read_text(errors="replace").splitlines() if path.exists() else []
+        return _run_view(db, run) | {
+            "curve": training.loss_curve(run),
+            "log": [line for line in log if line.strip() and not line.startswith("Training:")][-60:],
+            "checkpoint": training.checkpoint(run),
+            "rollout_command": training.rollout_command(run, db.get(Dataset, run.dataset_id)),
+        }
+
+
+@app.post("/api/train-runs/{run_id}/stop", status_code=202)
+def stop_training(run_id: int):
+    training.stop(run_id)
+    return {"ok": True}
+
+
+# ---------- evals ----------
+
+
+class EvalIn(BaseModel):
+    dataset_id: int
+    train_run_id: int | None = None
+    policy: str = "act"
+    train_steps: int = Field(ge=1)
+    trials: int = Field(ge=1, le=10_000)
+    successes: int = Field(ge=0)
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def _possible(self):
+        if self.successes > self.trials:
+            raise ValueError("there can't be more successes than trials")
+        return self
+
+
+@app.get("/api/evals")
+def list_evals():
+    with session() as db:
+        rows = db.exec(select(EvalRun, Dataset).join(Dataset).order_by(EvalRun.id.desc())).all()
+        return [e.model_dump() | {"dataset": {"name": d.name, "version": d.version, "kind": d.kind}} for e, d in rows]
+
+
+@app.post("/api/evals", status_code=201)
+def add_eval(body: EvalIn) -> EvalRun:
+    with session() as db:
+        _get(db, Dataset, body.dataset_id)
+        if body.train_run_id and _get(db, TrainRun, body.train_run_id).dataset_id != body.dataset_id:
+            raise HTTPException(422, "That training run used a different dataset version")
+        row = EvalRun(**body.model_dump())
+        db.add(row)
+        db.commit()
+        return row
+
+
+@app.delete("/api/evals/{eval_id}", status_code=204)
+def delete_eval(eval_id: int) -> None:
+    with session() as db:
+        db.delete(_get(db, EvalRun, eval_id))
+        db.commit()
+
+
+@app.get("/api/receipts")
+def receipts():
+    with session() as db:
+        names = sorted(set(db.exec(select(Dataset.name).where(Dataset.source == "teleop"))))
+    return [evals.receipt(n) for n in names]

@@ -1,0 +1,316 @@
+"""ingest -> qa -> review -> segment -> export. Used by both the API and the CLI."""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import pandas as pd
+from sqlalchemy import delete
+from sqlmodel import func, select
+
+from datalab import config
+from datalab.core.context import WORKERS, Context
+from datalab.core.db import session
+from datalab.core.lerobot_io import DatasetError, LeRobotFolder, file_sha256, open_folder
+from datalab.core.models import Dataset, Episode, QAResult, Segment, now
+from datalab.core.registry import modules
+from datalab.core.video import VideoError, probe
+
+
+def _quiet(done, total, message):
+    pass
+
+
+def slug(name: str) -> str:
+    out = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    if not out:
+        raise DatasetError("The name needs at least one letter or digit")
+    return out
+
+
+def copy_tree(src: Path, dst: Path) -> None:
+    """On macOS (APFS) this is a clone: instant, and it takes no extra space."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        if subprocess.run(["cp", "-cRL", str(src), str(dst)], capture_output=True, check=False).returncode == 0:
+            return
+        shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)
+
+
+def _require_new_name(db, name: str) -> None:
+    if db.exec(select(Dataset).where(Dataset.name == name)).first():
+        raise DatasetError(f"A dataset named {name} already exists. Pick another name.")
+
+
+# ---------- ingest ----------
+
+
+def ingest_lerobot(path: str, name: str, consent: bool, task: str = "", progress=_quiet) -> dict:
+    src, name = Path(path).expanduser().resolve(), slug(name)
+    _ = LeRobotFolder(src).episodes  # fail early on a wrong folder or format
+    with session() as db:
+        _require_new_name(db, name)
+    root = config.subdir("raw") / f"{name}_v1"
+    if root.exists():
+        raise DatasetError(f"{root} already exists but is not registered. Move it away first.")
+    progress(0, 1, "Copying the recording")
+    copy_tree(src, root)
+    try:
+        return _register_lerobot(root, name, 1, "raw", None, consent, task, progress)
+    except BaseException:
+        shutil.rmtree(root)
+        raise
+
+
+def _register_lerobot(root, name, version, kind, parent_id, consent, task, progress) -> dict:
+    folder = LeRobotFolder(root)
+    if "observation.state" not in folder.info["features"]:
+        raise DatasetError("The dataset has no observation.state, so motion can't be checked")
+    rows = []
+    for done, (index, meta) in enumerate(folder.episodes.iterrows()):
+        progress(done, len(folder.episodes), "Reading episodes")
+        n = int(meta["length"])
+        tasks = list(meta["tasks"]) if "tasks" in meta else []
+        rows.append(
+            Episode(
+                dataset_id=0, index=int(index), source="teleop", uri=f"{root}#episode={index}", fps=folder.fps,
+                n_frames=n, duration_s=n / folder.fps, task=task or (tasks[0] if tasks else ""),
+                consent=consent, checksum=folder.checksum(index),
+            )
+        )  # fmt: skip
+    with session() as db:
+        dataset = Dataset(
+            name=name, version=version, kind=kind, parent_id=parent_id, source="teleop", root=str(root),
+            task=task or rows[0].task, fps=folder.fps, robot_type=folder.info.get("robot_type"),
+        )  # fmt: skip
+        db.add(dataset)
+        db.flush()
+        for row in rows:
+            row.dataset_id = dataset.id
+            db.add(row)
+        db.commit()
+    return {"dataset_id": dataset.id, "episodes": len(rows)}
+
+
+def ingest_videos(files: list[tuple[str, Path]], name: str, consent: bool, task: str = "") -> dict:
+    """Registers egocentric videos. `files` are (original name, path of a temporary copy)."""
+    name = slug(name)
+    infos = []
+    for original, path in files:
+        try:
+            infos.append(probe(path))
+        except VideoError as exc:
+            raise DatasetError(f"{original} is not a readable video: {exc}") from exc
+    with session() as db:
+        _require_new_name(db, name)
+        root = config.subdir("raw") / f"{name}_v1"
+        root.mkdir()
+        dataset = Dataset(name=name, source="egocentric", task=task, root=str(root), fps=round(infos[0]["fps"], 3))
+        db.add(dataset)
+        db.flush()
+        for i, ((original, path), info) in enumerate(zip(files, infos)):
+            target = root / f"episode_{i:03d}{Path(original).suffix.lower() or '.mp4'}"
+            shutil.move(path, target)
+            db.add(
+                Episode(
+                    dataset_id=dataset.id, index=i, source="egocentric", uri=str(target), fps=info["fps"],
+                    n_frames=round(info["duration"] * info["fps"]), duration_s=info["duration"], task=task,
+                    consent=consent, checksum=file_sha256(target),
+                )
+            )  # fmt: skip
+        db.commit()
+    return {"dataset_id": dataset.id, "episodes": len(files)}
+
+
+# ---------- modules ----------
+
+
+def run_modules(dataset_id: int, stage: str | None = None, names: list[str] | None = None, progress=_quiet) -> dict:
+    with session() as db:
+        dataset = db.get(Dataset, dataset_id)
+        episodes = list(db.exec(select(Episode).where(Episode.dataset_id == dataset_id).order_by(Episode.index)))
+    if dataset.kind != "raw":
+        raise DatasetError("Curated versions are frozen. Run modules on the raw version and export again.")
+    chosen = [
+        m
+        for m in modules().values()
+        if dataset.source in m.sources and (not stage or m.stage == stage) and (not names or m.name in names)
+    ]
+    if not chosen:
+        raise DatasetError(f"No module handles {dataset.source} data for this step")
+    ctx = Context(dataset, episodes)
+    total, done, flagged = len(chosen) * len(episodes), 0, set()
+    for module in chosen:
+        progress(done, total, module.name)
+        with ThreadPoolExecutor(WORKERS) as pool:
+            futures = {pool.submit(module.run, ep, ctx): ep for ep in episodes}
+            results = []
+            for future in as_completed(futures):
+                results.append((futures[future], future.result()))
+                done += 1
+                if done % 5 == 0:
+                    progress(done, total, module.name)
+        with session() as db:
+            for ep, result in results:
+                if result.flags:
+                    flagged.add(ep.id)
+                if module.stage == "qa":
+                    db.exec(delete(QAResult).where(QAResult.episode_id == ep.id, QAResult.module == module.name))
+                    db.add(
+                        QAResult(
+                            episode_id=ep.id, module=module.name, flags=result.flags, details=result.details,
+                            score=1.0 if result.score is None else result.score,
+                        )
+                    )  # fmt: skip
+                if result.segments is not None:
+                    _replace_auto_segments(db, ep.id, result.segments)
+            db.commit()
+    progress(total, total, "Done")
+    return {"modules": [m.name for m in chosen], "episodes": len(episodes), "flagged": len(flagged)}
+
+
+def _replace_auto_segments(db, episode_id: int, segments: list[Segment]) -> None:
+    """Never overwrites labels a person has edited."""
+    if db.exec(select(Segment).where(Segment.episode_id == episode_id, Segment.origin == "manual")).first():
+        return
+    db.exec(delete(Segment).where(Segment.episode_id == episode_id))
+    db.add_all(segments)
+
+
+def apply_suggestions(dataset_id: int) -> dict:
+    """Keep every clean episode, reject every flagged one. Leaves earlier decisions alone."""
+    counts = {"kept": 0, "rejected": 0}
+    with session() as db:
+        episodes = db.exec(select(Episode).where(Episode.dataset_id == dataset_id, Episode.status == "new")).all()
+        for ep in episodes:
+            results = db.exec(select(QAResult).where(QAResult.episode_id == ep.id)).all()
+            if not results:
+                continue
+            ep.status = "rejected" if any(r.flags for r in results) else "kept"
+            counts[ep.status] += 1
+            db.add(ep)
+        db.commit()
+    return counts
+
+
+# ---------- export ----------
+
+
+def export(dataset_id: int, progress=_quiet) -> dict:
+    """Writes the kept episodes as the next version of the dataset, then loads it back to check it."""
+    with session() as db:
+        dataset = db.get(Dataset, dataset_id)
+        episodes = list(db.exec(select(Episode).where(Episode.dataset_id == dataset_id).order_by(Episode.index)))
+        ids = [e.id for e in episodes]
+        segments = list(db.exec(select(Segment).where(Segment.episode_id.in_(ids)).order_by(Segment.t_start)))
+        qa = list(db.exec(select(QAResult).where(QAResult.episode_id.in_(ids))))
+        version = db.exec(select(func.max(Dataset.version)).where(Dataset.name == dataset.name)).one() + 1
+    if dataset.source != "teleop":
+        raise DatasetError("Only robot recordings can be exported: egocentric video has no robot actions yet")
+    if dataset.kind != "raw":
+        raise DatasetError("Export from the raw version, so every curated version has the same parent")
+    kept = [e for e in episodes if e.status == "kept" and e.consent]
+    if not kept:
+        raise DatasetError("No episode is marked as kept (with consent), so there is nothing to export")
+
+    root = config.subdir("exports") / f"{dataset.name}_v{version}"
+    if root.exists():  # left behind by an export that crashed before it was registered
+        shutil.rmtree(root)
+    try:
+        progress(1, 4, f"Writing {len(kept)} episodes")
+        _write_kept(dataset, episodes, kept, root)
+        progress(2, 4, "Attaching labels")
+        new_index = {e.id: i for i, e in enumerate(kept)}
+        _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa)
+        progress(3, 4, "Loading it back to check")
+        _verify(root, sum(e.n_frames for e in kept), len(kept))
+        result = _register_lerobot(root, dataset.name, version, "curated", dataset.id, True, "", _quiet)
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+    with session() as db:
+        copies = db.exec(
+            select(Episode).where(Episode.dataset_id == result["dataset_id"]).order_by(Episode.index)
+        ).all()
+        by_parent = {}
+        for copy, original in zip(copies, kept, strict=True):
+            copy.status, copy.parent_episode_id = "kept", original.id
+            by_parent[original.id] = copy.id
+            db.add(copy)
+        for row in [*segments, *qa]:
+            if row.episode_id in by_parent:
+                values = row.model_dump(exclude={"id"}) | {"episode_id": by_parent[row.episode_id]}
+                db.add(type(row)(**values))
+        db.commit()
+    return result | {"version": version, "dropped": len(episodes) - len(kept)}
+
+
+def _write_kept(dataset: Dataset, episodes: list[Episode], kept: list[Episode], root: Path) -> None:
+    from lerobot.datasets.dataset_tools import delete_episodes, modify_tasks
+    from lerobot.datasets.lerobot_dataset import LeRobotDataset
+
+    repo_id = f"local/{root.name}"
+    keep = {e.index for e in kept}
+    drop = [e.index for e in episodes if e.index not in keep]
+    if drop:
+        source = LeRobotDataset(f"local/{Path(dataset.root).name}", root=dataset.root)
+        delete_episodes(source, drop, output_dir=root, repo_id=repo_id)
+    else:
+        copy_tree(Path(dataset.root), root)
+    tasks = {i: e.task for i, e in enumerate(kept) if e.task}
+    originals = open_folder(dataset.root).episodes["tasks"]
+    if any(list(originals.loc[e.index]) != [e.task] for e in kept if e.task):
+        modify_tasks(LeRobotDataset(repo_id, root=root), episode_tasks=tasks)
+
+
+def _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa) -> None:
+    """Labels go next to the data. Policies such as ACT ignore them, so training input is unchanged."""
+    out = root / "meta/datalab"
+    out.mkdir(parents=True)
+    rows = [
+        {"episode_index": new_index[s.episode_id]}
+        | {k: getattr(s, k) for k in ("t_start", "t_end", "label", "text", "origin")}
+        for s in segments
+        if s.episode_id in new_index
+    ]
+    columns = ["episode_index", "t_start", "t_end", "label", "text", "origin"]
+    pd.DataFrame(rows, columns=columns).to_parquet(out / "segments.parquet", index=False)
+    flags: dict[int, list[str]] = {}
+    for r in qa:
+        flags.setdefault(r.episode_id, []).extend(r.flags)
+    manifest = {
+        "name": dataset.name,
+        "version": version,
+        "parent": {"version": dataset.version, "root": dataset.root},
+        "created_at": now().isoformat(),
+        "kept": [{"index": new_index[e.id], "parent_index": e.index, "checksum": e.checksum} for e in kept],
+        "dropped": [
+            {
+                "parent_index": e.index,
+                "reason": e.status if e.status != "kept" else "no_consent",
+                "flags": sorted(set(flags.get(e.id, []))),
+            }
+            for e in episodes
+            if e.id not in new_index
+        ],
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+
+
+def _verify(root: Path, frames: int, episodes: int) -> None:
+    """Reads the export the way training does, including decoding video at the edges."""
+    from lerobot.datasets.lerobot_dataset import LeRobotDataset
+
+    loaded = LeRobotDataset(f"local/{root.name}", root=root)
+    if (loaded.num_frames, loaded.num_episodes) != (frames, episodes):
+        raise DatasetError(
+            f"Export check failed: expected {episodes} episodes / {frames} frames, "
+            f"found {loaded.num_episodes} / {loaded.num_frames}"
+        )
+    for i in (0, frames // 2, frames - 1):
+        loaded[i]

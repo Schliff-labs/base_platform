@@ -1,0 +1,43 @@
+[project]
+name = "datalab"
+version = "0.1.0"
+description = "Turns raw robot recordings into training-ready LeRobot datasets, and tracks whether that raised task success."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "lerobot[dataset,training]==0.7.1",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "python-multipart>=0.0.9",
+  "sqlmodel>=0.0.22",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+# Hand detection for egocentric video.
+hands = ["mediapipe>=0.10.30"]
+
+[project.scripts]
+datalab = "datalab.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "httpx>=0.27", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["datalab"]
+
+[tool.uv]
+# mediapipe asks for opencv-contrib, which installs the same cv2 folder as the
+# headless build LeRobot uses. Keep only the headless one.
+override-dependencies = ["opencv-contrib-python ; sys_platform == 'never'"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Each worker process gets its own temporary database (see conftest.py).
+addopts = "-n 2 --dist loadfile"
