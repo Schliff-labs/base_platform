@@ -38,8 +38,8 @@ class LeRobotFolder:
         version = str(self.info.get("codebase_version", "?"))
         if not version.startswith("v3."):
             raise DatasetError(
-                f"This dataset is in format {version}; v3.x is needed. Convert it with "
-                "python -m lerobot.scripts.convert_dataset_v21_to_v30"
+                f"This dataset is in format {version}. LeRobot v2.1 and v3.x can be imported; "
+                "older ones have to be upgraded to v2.1 first."
             )
         self.fps = float(self.info["fps"])
 

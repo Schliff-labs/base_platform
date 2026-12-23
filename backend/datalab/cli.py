@@ -37,7 +37,7 @@ def ingest(
     task: str = "",
     consent: Annotated[bool, typer.Option(help="The people recorded agreed to this use")] = False,
 ):
-    """Import a LeRobot v3 dataset folder as version 1."""
+    """Import a LeRobot dataset folder (v3, or v2.1, which is converted) as version 1."""
     typer.echo(pipeline.ingest_lerobot(str(path), name, consent, task))
 
 

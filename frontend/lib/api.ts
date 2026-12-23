@@ -11,7 +11,10 @@ export interface Dataset {
   id: number; name: string; version: number; kind: "raw" | "curated"; parent_id: number | null;
   source: "teleop" | "egocentric"; task: string; root: string; fps: number; robot_type: string | null; created_at: string;
   contributor_id: number | null; protocol_version: string; hardware: string; cost_eur: number | null; in_metrics: boolean;
+  customer: string; reuse: "none" | "results" | "data"; converted_from: string; removed: Removed | null;
 }
+/** What a curated version left out. */
+export interface Removed { episodes: number; of: number; flags: Record<string, number>; unflagged: number; checks: Record<string, string[]> }
 export interface Share { part: number; whole: number; share: number; low: number; high: number }
 export interface Contributor {
   id: number; code: string; consent_version: string; consent_date: string | null; hourly_rate_eur: number | null;
@@ -35,6 +38,7 @@ export interface DatasetDetail extends DatasetSummary {
 export interface Episode {
   id: number; dataset_id: number; index: number; source: string; fps: number; n_frames: number; duration_s: number;
   task: string; consent: boolean; checksum: string; status: Status; parent_episode_id: number | null;
+  operator: string; session: string;
 }
 export interface EpisodeRow extends Episode { score: number | null; flags: string[]; flag_text: Record<string, string>; segments: Segment[]; dataset?: DatasetRef }
 export interface Check { name: string; score: number | null; ok: boolean }
@@ -63,14 +67,15 @@ export interface Comparison {
   same_setup: boolean | null;
 }
 export interface Receipt {
-  name: string; versions: { dataset_id: number; version: number; kind: string; results: Result[] }[]; comparisons: Comparison[];
+  name: string; versions: { dataset_id: number; version: number; kind: string; removed: Removed | null; results: Result[] }[]; comparisons: Comparison[];
 }
 export interface ModuleInfo { name: string; title: string; stage: string; sources: string[]; description: string }
 export interface Bench { ports: string[]; arms: number; connected: boolean }
 export interface EvalRun {
   id: number; dataset_id: number; dataset: { name: string; version: number; kind: string }; policy: string;
-  train_steps: number; trials: number; successes: number; notes: string; date: string;
+  train_steps: number; trials: number; successes: number; notes: string; date: string; each: TrialIn[];
 }
+export interface TrialIn { start: string; success: boolean; failure: "" | "missed_grasp" | "dropped" | "missed_target" | "other"; notes?: string }
 
 export interface AuthState { enabled: boolean; email: string | null }
 export interface SampleRequest { id: number; name: string; email: string; lab: string; message: string; created_at: string }

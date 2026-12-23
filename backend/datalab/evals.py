@@ -43,7 +43,7 @@ def receipt(name: str) -> dict:
             if r.dataset_id == d.id:
                 groups.setdefault((r.policy, r.train_steps), []).append(r)
         cards.append(
-            {"dataset_id": d.id, "version": d.version, "kind": d.kind, "results": [_pool(g, setups) for g in groups.values()]}
+            {"dataset_id": d.id, "version": d.version, "kind": d.kind, "removed": d.removed, "results": [_pool(g, setups) for g in groups.values()]}
         )
     comparisons = []
     raw = next((c for c in cards if c["kind"] == "raw"), None)

@@ -4,9 +4,13 @@ Drop a file into datalab/modules/, decorate the class with @register, and it
 shows up in the CLI, the API and the UI.
 """
 
+import hashlib
 import importlib
 import pkgutil
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
 from typing import Any, Protocol
 
 import numpy as np
@@ -56,6 +60,30 @@ _modules: dict[str, Module] = {}
 def register(cls):
     _modules[cls.name] = cls()
     return cls
+
+
+def fingerprint(module: Module) -> tuple[str, dict[str, Any]]:
+    """Which code and thresholds a result comes from: (short hash, {setting: value}).
+
+    Read from the source files, so nobody has to remember to raise a version number.
+    """
+    own = sys.modules[type(module).__module__]
+    helpers = [importlib.import_module(name) for name in _MEASURING]
+    digest = hashlib.sha256()
+    for source in [own, *helpers]:
+        digest.update(Path(source.__file__).read_bytes())
+    used = [own, *(v for v in vars(own).values() if isinstance(v, ModuleType) and v.__name__ in _MEASURING)]
+    settings = {
+        name: list(value) if isinstance(value, tuple) else value
+        for source in used
+        for name, value in vars(source).items()
+        if name.isupper() and isinstance(value, (int, float, str, tuple))
+    }
+    return digest.hexdigest()[:12], settings
+
+
+# Shared code that measurements depend on.
+_MEASURING = [f"datalab.core.{n}" for n in ("context", "lerobot_io", "motion", "registry", "video")]
 
 
 def modules() -> dict[str, Module]:

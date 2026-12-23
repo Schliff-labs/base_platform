@@ -24,6 +24,7 @@ from datalab.core.context import Context
 from datalab.core.db import requests_session, session, site_url
 from datalab.core.lerobot_io import DatasetError
 from datalab.core.models import (
+    FAILURES,
     SEGMENT_LABELS,
     Contributor,
     Dataset,
@@ -35,6 +36,7 @@ from datalab.core.models import (
     SampleRequest,
     Segment,
     TrainRun,
+    Trial,
 )
 from datalab.core.registry import modules
 from datalab.core.video import VideoError, browser_preview
@@ -273,12 +275,17 @@ def list_episodes(dataset_id: int):
         return _episode_rows(db, dataset_id)
 
 
+CODE = r"^[A-Za-z0-9_-]{0,40}$"  # codes, not names: they are stored with the data
+
+
 class DatasetPatch(BaseModel):
     contributor_id: int | None = None
     protocol_version: str | None = Field(default=None, max_length=40)
     hardware: str | None = Field(default=None, max_length=300)
     cost_eur: float | None = Field(default=None, ge=0)
     in_metrics: bool | None = None
+    customer: str | None = Field(default=None, pattern=CODE)
+    reuse: Literal["none", "results", "data"] | None = None
 
 
 @app.patch("/api/datasets/{dataset_id}")
@@ -297,6 +304,32 @@ def patch_dataset(dataset_id: int, body: DatasetPatch) -> Dataset:
         db.add(d)
         db.commit()
         return d
+
+
+class Recorded(BaseModel):
+    """Who controlled the robot, and in which sitting, for a range of episodes."""
+
+    first: int = Field(ge=0)
+    last: int = Field(ge=0)
+    operator: str = Field(default="", pattern=CODE)
+    session: str = Field(default="", pattern=CODE)
+
+
+@app.post("/api/datasets/{dataset_id}/recorded")
+def set_recorded(dataset_id: int, body: Recorded):
+    with session() as db:
+        if _get(db, Dataset, dataset_id).kind != "raw":
+            raise HTTPException(409, "Edit the raw version. Curated versions are frozen")
+        rows = db.exec(
+            select(Episode).where(Episode.dataset_id == dataset_id, Episode.index >= body.first, Episode.index <= body.last)
+        ).all()
+        if not rows:
+            raise HTTPException(422, "No episode has a number in that range")
+        for e in rows:
+            e.operator, e.session = body.operator, body.session
+            db.add(e)
+        db.commit()
+        return {"episodes": len(rows)}
 
 
 # ---------- contributors ----------
@@ -643,6 +676,19 @@ def stop_training(run_id: int):
 # ---------- evals ----------
 
 
+class TrialIn(BaseModel):
+    start: str = Field(default="", max_length=40)
+    success: bool
+    failure: Literal["", *FAILURES] = ""
+    notes: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.success and self.failure:
+            raise ValueError("a successful trial can't have a failure type")
+        return self
+
+
 class EvalIn(BaseModel):
     dataset_id: int
     train_run_id: int | None = None
@@ -651,11 +697,14 @@ class EvalIn(BaseModel):
     trials: int = Field(ge=1, le=10_000)
     successes: int = Field(ge=0)
     notes: str = ""
+    each: list[TrialIn] = []  # one entry per trial, in the order they were run
 
     @model_validator(mode="after")
     def _possible(self):
         if self.successes > self.trials:
             raise ValueError("there can't be more successes than trials")
+        if self.each and (len(self.each), sum(t.success for t in self.each)) != (self.trials, self.successes):
+            raise ValueError("the totals don't match the list of trials")
         return self
 
 
@@ -663,7 +712,14 @@ class EvalIn(BaseModel):
 def list_evals():
     with session() as db:
         rows = db.exec(select(EvalRun, Dataset).join(Dataset).order_by(EvalRun.id.desc())).all()
-        return [e.model_dump() | {"dataset": {"name": d.name, "version": d.version, "kind": d.kind}} for e, d in rows]
+        each: dict[int, list[Trial]] = {}
+        for t in db.exec(select(Trial).order_by(Trial.number)):
+            each.setdefault(t.eval_run_id, []).append(t)
+        return [
+            e.model_dump()
+            | {"dataset": {"name": d.name, "version": d.version, "kind": d.kind}, "each": each.get(e.id, [])}
+            for e, d in rows
+        ]
 
 
 @app.post("/api/evals", status_code=201)
@@ -672,8 +728,10 @@ def add_eval(body: EvalIn) -> EvalRun:
         _get(db, Dataset, body.dataset_id)
         if body.train_run_id and _get(db, TrainRun, body.train_run_id).dataset_id != body.dataset_id:
             raise HTTPException(422, "That training run used a different dataset version")
-        row = EvalRun(**body.model_dump())
+        row = EvalRun(**body.model_dump(exclude={"each"}))
         db.add(row)
+        db.flush()
+        db.add_all(Trial(eval_run_id=row.id, number=i, **t.model_dump()) for i, t in enumerate(body.each, 1))
         db.commit()
         return row
 
@@ -681,7 +739,9 @@ def add_eval(body: EvalIn) -> EvalRun:
 @app.delete("/api/evals/{eval_id}", status_code=204)
 def delete_eval(eval_id: int) -> None:
     with session() as db:
-        db.delete(_get(db, EvalRun, eval_id))
+        row = _get(db, EvalRun, eval_id)
+        db.exec(delete(Trial).where(Trial.eval_run_id == eval_id))
+        db.delete(row)
         db.commit()
 
 

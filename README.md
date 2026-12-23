@@ -81,11 +81,11 @@ When an update adds database columns, the backend first saves a copy as `backend
 
 ## From demos to a receipt
 
-1. Record with `lerobot-record`, then add the dataset folder in the UI. It is copied as **v1 raw**.
+1. Record with `lerobot-record`, then add the dataset folder in the UI. It is copied as **v1 raw**. LeRobot v2.1 datasets are converted to v3 on the way in; the original folder is not changed.
 2. Choose **Run pipeline** to check quality and draft step labels, then work through the review queue (`K` keep, `R` reject, space to play).
 3. Choose **Export to LeRobot**. The kept episodes become **v2 curated**, a normal LeRobot v3 dataset.
 4. Train ACT on v1 and on v2 with the same steps, batch size and seed.
-5. Run 20 trials with each policy and enter the results under **Eval runs**. The training page shows the `lerobot-rollout` command. Run it from the conda environment that has the motor drivers; this project's own environment doesn't include them.
+5. Run 50 trials with each policy and enter them one by one under **Eval runs**, with the start position and how each failure happened. The training page shows the `lerobot-rollout` command. Run it from the conda environment that has the motor drivers; this project's own environment doesn't include them.
 
 The same steps without the UI:
 
@@ -110,6 +110,13 @@ uv run datalab eval-add my_task@2 <successes> <trials> <train steps>
 A failed grasp is read from the gripper: a held object stops the jaws before they reach the commanded position. This assumes larger gripper values mean more open, as on the SO-101.
 
 `datalab demo <dataset folder>` damages some episodes of a dataset in known ways and `datalab check-demo <name>` compares the flags with the truth. Use it after changing a threshold.
+
+## What is recorded with the results
+
+- **Every check result** stores its thresholds and a short hash of the code that made it. The hash changes by itself when a module or the shared measuring code changes, so results from different months can be told apart.
+- **Every episode** can carry an operator and a session code. Set them on the dataset page.
+- **Every dataset** can carry a customer code and what that customer lets us keep. The default is nothing. The platform records this choice; it does not enforce it.
+- **Every export** lists in `meta/datalab/manifest.json` which flaws were removed and which check versions found them.
 
 ## Add a module
 

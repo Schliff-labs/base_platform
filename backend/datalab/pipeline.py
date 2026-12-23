@@ -15,10 +15,11 @@ from sqlmodel import func, select
 
 from datalab import config
 from datalab.core.context import WORKERS, Context
+from datalab.core.convert import format_version, v21_to_v30
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError, LeRobotFolder, file_sha256, open_folder
 from datalab.core.models import Contributor, Dataset, Episode, LabelCheck, QAResult, Segment, now
-from datalab.core.registry import modules
+from datalab.core.registry import fingerprint, modules
 from datalab.core.video import VideoError, probe, strip_private
 
 
@@ -53,22 +54,27 @@ def _require_new_name(db, name: str) -> None:
 
 def ingest_lerobot(path: str, name: str, consent: bool, task: str = "", progress=_quiet) -> dict:
     src, name = Path(path).expanduser().resolve(), slug(name)
-    _ = LeRobotFolder(src).episodes  # fail early on a wrong folder or format
+    old = format_version(src) if format_version(src) == "v2.1" else ""
+    if not old:
+        _ = LeRobotFolder(src).episodes  # fail early on a wrong folder or format
     with session() as db:
         _require_new_name(db, name)
     root = config.subdir("raw") / f"{name}_v1"
     if root.exists():
         raise DatasetError(f"{root} already exists but is not registered. Move it away first.")
-    progress(0, 1, "Copying the recording")
-    copy_tree(src, root)
+    progress(0, 1, f"Converting from {old}" if old else "Copying the recording")
     try:
-        return _register_lerobot(root, name, 1, "raw", None, consent, task, progress)
+        if old:
+            v21_to_v30(src, root)
+        else:
+            copy_tree(src, root)
+        return _register_lerobot(root, name, 1, "raw", None, consent, task, progress, converted_from=old)
     except BaseException:
-        shutil.rmtree(root)
+        shutil.rmtree(root, ignore_errors=True)
         raise
 
 
-def _register_lerobot(root, name, version, kind, parent_id, consent, task, progress) -> dict:
+def _register_lerobot(root, name, version, kind, parent_id, consent, task, progress, **extra) -> dict:
     folder = LeRobotFolder(root)
     if "observation.state" not in folder.info["features"]:
         raise DatasetError("The dataset has no observation.state, so motion can't be checked")
@@ -87,7 +93,7 @@ def _register_lerobot(root, name, version, kind, parent_id, consent, task, progr
     with session() as db:
         dataset = Dataset(
             name=name, version=version, kind=kind, parent_id=parent_id, source="teleop", root=str(root),
-            task=task or rows[0].task, fps=folder.fps, robot_type=folder.info.get("robot_type"),
+            task=task or rows[0].task, fps=folder.fps, robot_type=folder.info.get("robot_type"), **extra,
         )  # fmt: skip
         db.add(dataset)
         db.flush()
@@ -156,6 +162,7 @@ def run_modules(dataset_id: int, stage: str | None = None, names: list[str] | No
     total, done, flagged = len(chosen) * len(episodes), 0, set()
     for module in chosen:
         progress(done, total, module.name)
+        code, settings = fingerprint(module)
         with ThreadPoolExecutor(WORKERS) as pool:
             futures = {pool.submit(module.run, ep, ctx): ep for ep in episodes}
             results = []
@@ -176,9 +183,12 @@ def run_modules(dataset_id: int, stage: str | None = None, names: list[str] | No
                             details=result.details
                             | {"checks": [asdict(c) for c in result.checks], "flag_text": result.flag_text},
                             score=1.0 if result.score is None else result.score,
+                            code_version=code, settings=settings,
                         )
                     )  # fmt: skip
                 if result.segments is not None:
+                    for s in result.segments:
+                        s.code_version = code
                     _replace_auto_segments(db, ep.id, result.segments)
             db.commit()
     progress(total, total, "Done")
@@ -191,6 +201,9 @@ def _replace_auto_segments(db, episode_id: int, segments: list[Segment]) -> None
         return
     old = db.exec(select(Segment).where(Segment.episode_id == episode_id)).all()
     if sorted((s.label, s.t_start, s.t_end) for s in old) == sorted((s.label, s.t_start, s.t_end) for s in segments):
+        for s, new in zip(old, segments):
+            s.code_version = new.code_version
+            db.add(s)
         return
     # The labels changed, so verdicts on the old ones no longer say anything about them.
     db.exec(delete(LabelCheck).where(LabelCheck.episode_id == episode_id))
@@ -244,10 +257,11 @@ def export(dataset_id: int, progress=_quiet) -> dict:
         _write_kept(dataset, episodes, kept, root)
         progress(2, 4, "Attaching labels")
         new_index = {e.id: i for i, e in enumerate(kept)}
-        _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor)
+        removed = _removed(episodes, kept, qa)
+        _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor, removed)
         progress(3, 4, "Loading it back to check")
         _verify(root, sum(e.n_frames for e in kept), len(kept))
-        result = _register_lerobot(root, dataset.name, version, "curated", dataset.id, True, "", _quiet)
+        result = _register_lerobot(root, dataset.name, version, "curated", dataset.id, True, "", _quiet, removed=removed)
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
@@ -258,6 +272,7 @@ def export(dataset_id: int, progress=_quiet) -> dict:
         by_parent = {}
         for copy, original in zip(copies, kept, strict=True):
             copy.status, copy.decided_by, copy.parent_episode_id = "kept", original.decided_by, original.id
+            copy.operator, copy.session = original.operator, original.session
             by_parent[original.id] = copy.id
             db.add(copy)
         for row in [*segments, *qa]:
@@ -286,7 +301,24 @@ def _write_kept(dataset: Dataset, episodes: list[Episode], kept: list[Episode], 
         modify_tasks(LeRobotDataset(repo_id, root=root), episode_tasks=tasks)
 
 
-def _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor) -> None:
+def _removed(episodes, kept, qa) -> dict:
+    """Which flaws this version leaves out. Together with robot trials: what removing them did."""
+    dropped = {e.id for e in episodes} - {e.id for e in kept}
+    flags: dict[int, set[str]] = {i: set() for i in dropped}
+    for r in qa:
+        if r.episode_id in dropped:
+            flags[r.episode_id].update(r.flags)
+    names = sorted(set().union(*flags.values()))
+    return {
+        "episodes": len(dropped),
+        "of": len(episodes),
+        "flags": {n: sum(n in f for f in flags.values()) for n in names},
+        "unflagged": sum(not f for f in flags.values()),
+        "checks": {m: sorted({r.code_version or "unknown" for r in qa if r.module == m}) for m in sorted({r.module for r in qa})},
+    }
+
+
+def _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor, removed) -> None:
     """Labels go next to the data. Policies such as ACT ignore them, so training input is unchanged."""
     out = root / "meta/datalab"
     out.mkdir(parents=True)
@@ -304,7 +336,7 @@ def _write_labels(root, dataset, version, episodes, kept, new_index, segments, q
     manifest = {
         "name": dataset.name,
         "version": version,
-        "parent": {"version": dataset.version, "root": dataset.root},
+        "parent": {"version": dataset.version, "folder": Path(dataset.root).name},
         "created_at": now().isoformat(),
         "recording": {
             "contributor": contributor.code if contributor else None,
@@ -313,10 +345,17 @@ def _write_labels(root, dataset, version, episodes, kept, new_index, segments, q
             "hardware": dataset.hardware or None,
             "robot_type": dataset.robot_type,
         },
-        "kept": [{"index": new_index[e.id], "parent_index": e.index, "checksum": e.checksum} for e in kept],
+        "removed": removed,
+        "kept": [
+            {"index": new_index[e.id], "parent_index": e.index, "checksum": e.checksum}
+            | {"operator": e.operator or None, "session": e.session or None}
+            for e in kept
+        ],
         "dropped": [
             {
                 "parent_index": e.index,
+                "operator": e.operator or None,
+                "session": e.session or None,
                 "reason": e.status if e.status != "kept" else "no_consent",
                 "flags": sorted(set(flags.get(e.id, []))),
             }

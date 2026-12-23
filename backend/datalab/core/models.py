@@ -42,6 +42,12 @@ class Dataset(SQLModel, table=True):
     hardware: str = ""
     cost_eur: float | None = None  # everything spent to get this recording
     in_metrics: bool = True  # off for demos and other people's data
+    # Whose data this is, and what they agreed we may keep using. Empty customer: our own.
+    customer: str = ""  # a code, not a name
+    reuse: str = "none"  # none | results (anonymised findings) | data
+    converted_from: str = ""  # the format it arrived in, if it had to be converted
+    # Curated versions: what was taken out, and by which checks. {episodes, of, flags, unflagged, checks}
+    removed: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=now)
 
 
@@ -60,6 +66,8 @@ class Episode(SQLModel, table=True):
     status: str = "new"  # new | kept | rejected
     decided_by: str = ""  # auto | person; empty if undecided or not recorded
     parent_episode_id: int | None = None
+    operator: str = ""  # who controlled the robot, as a code
+    session: str = ""  # recorded in one sitting
 
 
 class Segment(SQLModel, table=True):
@@ -70,6 +78,7 @@ class Segment(SQLModel, table=True):
     label: str
     text: str = ""
     origin: str = "auto"  # auto | manual
+    code_version: str = ""  # of the module that drafted it, see registry.fingerprint
 
 
 class LabelCheck(SQLModel, table=True):
@@ -91,6 +100,10 @@ class QAResult(SQLModel, table=True):
     score: float
     flags: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     details: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    # What produced this result, so results from different months can be compared. See registry.fingerprint.
+    code_version: str = ""
+    settings: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
+    checked_at: datetime | None = Field(default_factory=now, nullable=True)
 
 
 class TrainRun(SQLModel, table=True):
@@ -121,6 +134,21 @@ class EvalRun(SQLModel, table=True):
     successes: int
     notes: str = ""
     date: datetime = Field(default_factory=now)
+
+
+FAILURES = ("missed_grasp", "dropped", "missed_target", "other")
+
+
+class Trial(SQLModel, table=True):
+    """One attempt by the robot, in the order it was run."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    eval_run_id: int = Field(foreign_key="evalrun.id", index=True)
+    number: int
+    start: str = ""  # which marked start position
+    success: bool
+    failure: str = ""  # one of FAILURES, empty on success
+    notes: str = ""
 
 
 class Job(SQLModel, table=True):
