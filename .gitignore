@@ -8,3 +8,8 @@ node_modules/
 .idea/
 .pytest_cache/
 .ruff_cache/
+
+# Personal video: never publish
+/recordings/
+*.MOV
+*.mov
