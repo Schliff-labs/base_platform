@@ -104,7 +104,7 @@ uv run datalab eval-add my_task@2 <successes> <trials> <train steps>
 |---|---|
 | `ingest_meta` | no consent, dropped frames, invalid values, video length mismatch |
 | `qa_video` | blurry, too dark, too bright, frozen video, too short |
-| `qa_motion` | jerky, command jump, idle, failed grasp, regrasp |
+| `qa_motion` | jerky, command jump, idle, no grasp, failed grasp, picked up more than once, object never released |
 | `qa_hands` | hands not visible (egocentric video only) |
 
 A failed grasp is read from the gripper: a held object stops the jaws before they reach the commanded position. This assumes larger gripper values mean more open, as on the SO-101.

@@ -15,6 +15,8 @@ from datalab.core.models import Episode
 HOLD_GAP = 0.08  # command is this far below the measured position: something blocks the jaws
 HOLD_MIN_S = 0.4
 OPEN_LEVEL = 0.35
+CARRY_TRAVEL = 0.15  # the arm moves at least this far (joint ranges) while it carries something
+RELEASE_S = 0.3  # a hold that lasts until this close to the end was never released
 
 
 @dataclass
@@ -25,6 +27,9 @@ class Motion:
     grip: np.ndarray | None  # measured gripper opening, 0..1
     holds: list[tuple[int, int]]  # frame ranges [a, b) where an object is held
     has_grip_signal: bool
+    carries: list[tuple[int, int]]  # the holds during which the arm moved the object
+    tried: bool  # the jaws opened and then closed again
+    held_to_end: bool  # still holding when the recording stops
 
 
 def runs(mask: np.ndarray, min_len: int, bridge: int = 0) -> list[tuple[int, int]]:
@@ -54,15 +59,30 @@ def measure(ep: Episode, ctx: Context) -> Motion:
     jitter = float(energy[freq > 4].sum() / max(energy.sum(), 1e-12))
     max_jump = float(np.abs(np.diff(action[:, arm], axis=0)).max()) if action is not None else 0.0
 
-    grip, holds = None, []
+    grip, holds, carries, tried, held_to_end = None, [], [], False, False
     if g is not None:
         grip = state[:, g]
         if action is not None:
             still = np.abs(np.gradient(grip)) < 1 / 30
             blocked = (grip - action[:, g] > HOLD_GAP) & still
             holds = runs(blocked, int(HOLD_MIN_S * ep.fps), bridge=3)
+            held_to_end = bool(holds) and len(grip) - holds[-1][1] <= RELEASE_S * ep.fps
+        for a, b in holds:
+            travel = np.linalg.norm(state[a:b, arm] - state[a, arm], axis=1).max()
+            if travel >= CARRY_TRAVEL:
+                carries.append((a, b))
+        opened = np.flatnonzero(grip > OPEN_LEVEL)
+        tried = len(opened) > 0 and bool((grip[opened[0] :] < OPEN_LEVEL).any())
     return Motion(
-        np.r_[speed, speed[-1:]], jitter, max_jump, grip, holds, g is not None and action is not None
+        speed=np.r_[speed, speed[-1:]],
+        jitter=jitter,
+        max_jump=max_jump,
+        grip=grip,
+        holds=holds,
+        has_grip_signal=g is not None and action is not None,
+        carries=carries,
+        tried=tried,
+        held_to_end=held_to_end,
     )
 
 
