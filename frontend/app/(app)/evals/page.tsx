@@ -35,6 +35,8 @@ function Compare({ c }: { c: Comparison }) {
         {clear ? "The trials support a real difference" : "The trials do not settle it yet"}: the true change is likely between {signed(c.low)} and {signed(c.high)} points (Fisher p = {c.p.toFixed(2)}).
         {!clear && " More trials per version would narrow this."}
       </p>
+      {c.same_setup === false && <p className="fail" style={{ marginTop: 6 }}>These policies were trained with a different batch size or seed, so part of the difference may come from training, not the data.</p>}
+      {c.same_setup === null && <p className="muted" style={{ marginTop: 6 }}>Some trials are not linked to a training run, so batch size and seed can&apos;t be compared.</p>}
     </div>
   );
 }
@@ -120,7 +122,7 @@ function Evals() {
           <label>Training steps<input name="steps" type="number" min={1} defaultValue={from?.steps ?? 50000} required /></label>
           <div className="fields">
             <label>Successes<input name="successes" type="number" min={0} required /></label>
-            <label>Trials<input name="trials" type="number" min={1} defaultValue={20} required /></label>
+            <label>Trials<input name="trials" type="number" min={1} defaultValue={50} required /></label>
           </div>
           <label>Notes<input name="notes" placeholder="Object positions, lighting, checkpoint" /></label>
           <button className="primary">Save result</button>

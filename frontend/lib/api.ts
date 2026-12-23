@@ -10,7 +10,19 @@ export interface Segment { id?: number; t_start: number; t_end: number; label: L
 export interface Dataset {
   id: number; name: string; version: number; kind: "raw" | "curated"; parent_id: number | null;
   source: "teleop" | "egocentric"; task: string; root: string; fps: number; robot_type: string | null; created_at: string;
+  contributor_id: number | null; protocol_version: string; hardware: string; cost_eur: number | null; in_metrics: boolean;
 }
+export interface Share { part: number; whole: number; share: number; low: number; high: number }
+export interface Contributor {
+  id: number; code: string; consent_version: string; consent_date: string | null; hourly_rate_eur: number | null;
+  revenue_share_pct: number | null; datasets: number; usable_hours: number; qa_pass: Share | null;
+}
+export interface Metrics {
+  datasets: number; left_out: number; cost_per_hour: number | null; cost_eur: number | null; costed: number; qa_pass: Share | null;
+  no_person: Share | null; usable_hours: number; weeks: { week: string; hours: number }[]; label_accuracy: Share | null;
+  receipts: (Comparison & { name: string })[];
+}
+export interface NextLabel { accuracy: Share | null; segment: Segment & { id: number } | null; episode?: Episode; cameras?: string[] }
 export interface DatasetSummary extends Dataset {
   episodes: number; duration_s: number; frames: number; status: Record<Status, number>;
   kept_s: number; checked: number; flagged: number; labelled: number; flags: Record<string, number>;
@@ -48,6 +60,7 @@ export interface TrainRunDetail extends TrainRun {
 export interface Result { policy: string; train_steps: number; trials: number; successes: number; rate: number; low: number; high: number }
 export interface Comparison {
   raw_version: number; curated_version: number; raw: Result; curated: Result; diff: number; low: number; high: number; p: number;
+  same_setup: boolean | null;
 }
 export interface Receipt {
   name: string; versions: { dataset_id: number; version: number; kind: string; results: Result[] }[]; comparisons: Comparison[];

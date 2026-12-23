@@ -33,7 +33,7 @@ def test_everything_private_needs_a_session(client, account):
         for method in methods:
             if (method.upper(), path) not in main.PUBLIC:
                 url = path.replace("{camera}", "x")
-                for name in ("dataset_id", "episode_id", "job_id", "run_id", "eval_id", "request_id"):
+                for name in ("dataset_id", "episode_id", "job_id", "run_id", "eval_id", "request_id", "contributor_id"):
                     url = url.replace(f"{{{name}}}", "1")
                 assert client.request(method.upper(), url).status_code == 401, (method, path)
 

@@ -6,8 +6,8 @@ import { usePathname } from "next/navigation";
 import { api, useApi, type AuthState, type Bench, type DatasetSummary, type SampleRequest } from "@/lib/api";
 
 const ITEMS = [
-  ["/datasets", "Datasets"], ["/episodes", "Episodes"], ["/review", "Review queue"], ["/pipelines", "Pipelines"],
-  ["/exports", "Exports"], ["/training", "Training"], ["/evals", "Eval runs"], ["/requests", "Requests"],
+  ["/datasets", "Datasets"], ["/episodes", "Episodes"], ["/review", "Review queue"], ["/labels", "Label check"], ["/pipelines", "Pipelines"],
+  ["/exports", "Exports"], ["/training", "Training"], ["/evals", "Eval runs"], ["/metrics", "Metrics"], ["/contributors", "Contributors"], ["/requests", "Requests"],
 ] as const;
 
 function TestBench() {
@@ -47,8 +47,7 @@ export function Sidebar() {
     <aside className="side">
       <Link href="/" className="brand">
         <Mark />
-        <b>Schliff</b>
-        <small>by Nebel Labs</small>
+        <b>Schliff Labs</b>
       </Link>
       <nav>
         {ITEMS.map(([href, label]) => (

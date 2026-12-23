@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import JSON, Column
@@ -9,6 +9,18 @@ SEGMENT_LABELS = ("reach", "grasp", "move", "place", "release")
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+class Contributor(SQLModel, table=True):
+    """Someone who records. Use a code, not a name: it is written into exported datasets."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    code: str = Field(unique=True, index=True)
+    consent_version: str = ""  # which consent text they signed; the signed form itself is kept elsewhere
+    consent_date: date | None = None
+    hourly_rate_eur: float | None = None
+    revenue_share_pct: float | None = None
+    created_at: datetime = Field(default_factory=now)
 
 
 class Dataset(SQLModel, table=True):
@@ -24,6 +36,12 @@ class Dataset(SQLModel, table=True):
     root: str = ""
     fps: float = 0
     robot_type: str | None = None
+    # How it was recorded. Every version of a dataset shares what is entered on v1.
+    contributor_id: int | None = Field(default=None, foreign_key="contributor.id")
+    protocol_version: str = ""
+    hardware: str = ""
+    cost_eur: float | None = None  # everything spent to get this recording
+    in_metrics: bool = True  # off for demos and other people's data
     created_at: datetime = Field(default_factory=now)
 
 
@@ -40,6 +58,7 @@ class Episode(SQLModel, table=True):
     consent: bool = False
     checksum: str = ""
     status: str = "new"  # new | kept | rejected
+    decided_by: str = ""  # auto | person; empty if undecided or not recorded
     parent_episode_id: int | None = None
 
 
@@ -51,6 +70,18 @@ class Segment(SQLModel, table=True):
     label: str
     text: str = ""
     origin: str = "auto"  # auto | manual
+
+
+class LabelCheck(SQLModel, table=True):
+    """A person's verdict on one automatic label. Copies the label, so it survives later edits."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    episode_id: int = Field(foreign_key="episode.id", index=True)
+    label: str
+    t_start: float
+    t_end: float
+    correct: bool
+    created_at: datetime = Field(default_factory=now)
 
 
 class QAResult(SQLModel, table=True):

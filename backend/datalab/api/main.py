@@ -5,7 +5,8 @@ import logging
 import shutil
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -13,20 +14,23 @@ import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete
+from sqlalchemy import delete, text
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session, select
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from datalab import auth, bench, config, evals, jobs, pipeline, training
+from datalab import auth, bench, config, evals, jobs, metrics, pipeline, training
 from datalab.core.context import Context
-from datalab.core.db import session
+from datalab.core.db import requests_session, session, site_url
 from datalab.core.lerobot_io import DatasetError
 from datalab.core.models import (
     SEGMENT_LABELS,
+    Contributor,
     Dataset,
     Episode,
     EvalRun,
     Job,
+    LabelCheck,
     QAResult,
     SampleRequest,
     Segment,
@@ -34,6 +38,8 @@ from datalab.core.models import (
 )
 from datalab.core.registry import modules
 from datalab.core.video import VideoError, browser_preview
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -144,15 +150,32 @@ def add_request(body: SampleRequestIn):
     return {"ok": True}
 
 
+@contextmanager
+def _requests_db():
+    try:
+        with requests_session() as db:
+            if site_url():
+                SampleRequest.__table__.create(db.connection(), checkfirst=True)
+            yield db
+    except DBAPIError as exc:
+        if not site_url():
+            raise
+        log.warning("Site database: %s", exc.orig)
+        raise HTTPException(502, "Can't read the public site's database. Check SITE_DATABASE_URL.") from exc
+
+
 @app.get("/api/requests")
 def list_requests() -> list[SampleRequest]:
-    with session() as db:
+    with _requests_db() as db:
+        if site_url():  # the site's privacy policy promises this
+            db.exec(text("DELETE FROM samplerequest WHERE created_at < now() - interval '12 months'"))
+            db.commit()
         return db.exec(select(SampleRequest).order_by(SampleRequest.id.desc())).all()
 
 
 @app.delete("/api/requests/{request_id}", status_code=204)
 def delete_request(request_id: int) -> None:
-    with session() as db:
+    with _requests_db() as db:
         db.delete(_get(db, SampleRequest, request_id))
         db.commit()
 
@@ -248,6 +271,111 @@ def list_episodes(dataset_id: int):
     with session() as db:
         _get(db, Dataset, dataset_id)
         return _episode_rows(db, dataset_id)
+
+
+class DatasetPatch(BaseModel):
+    contributor_id: int | None = None
+    protocol_version: str | None = Field(default=None, max_length=40)
+    hardware: str | None = Field(default=None, max_length=300)
+    cost_eur: float | None = Field(default=None, ge=0)
+    in_metrics: bool | None = None
+
+
+@app.patch("/api/datasets/{dataset_id}")
+def patch_dataset(dataset_id: int, body: DatasetPatch) -> Dataset:
+    with session() as db:
+        d = _get(db, Dataset, dataset_id)
+        if d.kind != "raw":
+            raise HTTPException(409, "Edit the raw version: every version shares its recording details")
+        values = body.model_dump(exclude_unset=True)
+        if values.get("contributor_id"):
+            _get(db, Contributor, values["contributor_id"])
+        for key, value in values.items():
+            if value is None and key not in ("contributor_id", "cost_eur"):
+                continue
+            setattr(d, key, value)
+        db.add(d)
+        db.commit()
+        return d
+
+
+# ---------- contributors ----------
+
+
+class ContributorIn(BaseModel):
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    consent_version: str = Field(default="", max_length=40)
+    consent_date: date | None = None
+    hourly_rate_eur: float | None = Field(default=None, ge=0)
+    revenue_share_pct: float | None = Field(default=None, ge=0, le=100)
+
+
+@app.get("/api/contributors")
+def list_contributors():
+    with session() as db:
+        return [c.model_dump() | metrics.contributor(db, c) for c in db.exec(select(Contributor).order_by(Contributor.code))]
+
+
+@app.post("/api/contributors", status_code=201)
+def add_contributor(body: ContributorIn) -> Contributor:
+    with session() as db:
+        if db.exec(select(Contributor).where(Contributor.code == body.code)).first():
+            raise HTTPException(409, f"{body.code} already exists")
+        row = Contributor(**body.model_dump())
+        db.add(row)
+        db.commit()
+        return row
+
+
+@app.delete("/api/contributors/{contributor_id}", status_code=204)
+def delete_contributor(contributor_id: int) -> None:
+    with session() as db:
+        row = _get(db, Contributor, contributor_id)
+        used = db.exec(select(Dataset.name).where(Dataset.contributor_id == contributor_id)).first()
+        if used:
+            raise HTTPException(409, f"{row.code} recorded {used}, so the entry has to stay")
+        db.delete(row)
+        db.commit()
+
+
+# ---------- metrics and label checks ----------
+
+
+@app.get("/api/metrics")
+def get_metrics():
+    with session() as db:
+        return metrics.overview(db)
+
+
+@app.get("/api/label-checks/next")
+def next_label(dataset_id: int):
+    """A random automatic label nobody has judged yet."""
+    with session() as db:
+        d = _get(db, Dataset, dataset_id)
+        row = metrics.random_unchecked(db, dataset_id)
+        out = {"accuracy": metrics.label_accuracy(db, [dataset_id]), "segment": None}
+        if row:
+            segment, episode = row
+            out |= {"segment": segment, "episode": episode, "cameras": Context(d, [episode]).cameras(episode)}
+        return out
+
+
+class LabelVerdict(BaseModel):
+    segment_id: int
+    correct: bool
+
+
+@app.post("/api/label-checks", status_code=201)
+def check_label(body: LabelVerdict) -> LabelCheck:
+    with session() as db:
+        s = _get(db, Segment, body.segment_id)
+        _editable(db, _get(db, Episode, s.episode_id))
+        if s.origin != "auto":
+            raise HTTPException(409, "A person already edited this label")
+        row = LabelCheck(episode_id=s.episode_id, label=s.label, t_start=s.t_start, t_end=s.t_end, correct=body.correct)
+        db.add(row)
+        db.commit()
+        return row
 
 
 class ImportLeRobot(BaseModel):
@@ -390,6 +518,8 @@ def patch_episode(episode_id: int, body: EpisodePatch) -> Episode:
         _editable(db, e)
         for key, value in body.model_dump(exclude_none=True).items():
             setattr(e, key, value)
+        if body.status:
+            e.decided_by = "" if body.status == "new" else "person"
         db.add(e)
         db.commit()
         return e

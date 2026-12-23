@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { EpisodeBrowser } from "@/components/EpisodeBrowser";
+import { RecordingDetails } from "@/components/RecordingDetails";
 import { ErrorNote, Meter } from "@/components/ui";
 import { api, cameraName, finishJob, human, pct, plural, useApi, type DatasetDetail, type EpisodeRow, type Job, type Receipt } from "@/lib/api";
 
@@ -123,6 +124,7 @@ export default function DatasetPage() {
       )}
 
       {eps.data && <EpisodeBrowser rows={eps.data} reload={reload} empty="This dataset has no episodes." />}
+      {raw && <RecordingDetails d={d} onSaved={ds.reload} />}
       {!raw && <p className="muted" style={{ marginTop: 16 }}>{plural(d.episodes, "episode")}, frozen at export. To change it, edit v{base.version} and export again. <code>{d.root}</code></p>}
     </>
   );

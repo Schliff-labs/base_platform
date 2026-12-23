@@ -6,12 +6,12 @@ export function Gate({ children }: { children: React.ReactNode }) {
   return (
     <div className="gate">
       <aside>
-        <Link href="/" className="logo"><Mark size={22} /><b>Schliff</b><small>by Nebel Labs</small></Link>
+        <Link href="/" className="logo"><Mark size={22} /><b>Schliff Labs</b></Link>
         <div>
-          <h1>From fog<br />to <em>signal.</em></h1>
-          <p>Raw recordings in. Training-ready data out.</p>
+          <h1>Robot data, <em>refined.</em></h1>
+          <p>Raw recordings are inspected, sorted and labelled until they are ready to train on.</p>
         </div>
-        <small>© 2026 Nebel Labs</small>
+        <small>© 2026 Schliff Labs</small>
       </aside>
       <main><div>{children}</div></main>
     </div>

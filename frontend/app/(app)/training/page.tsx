@@ -68,7 +68,7 @@ function RunDetail({ id }: { id: number }) {
       <small>Falling loss shows the data trains. It does not show the robot succeeds: only trials do.</small>
       {r.rollout_command && (
         <section>
-          <h3>Next: 20 trials on the robot, from your LeRobot environment</h3>
+          <h3>Next: 50 trials on the robot, from your LeRobot environment</h3>
           <pre>{r.rollout_command}</pre>
           <p style={{ marginTop: 10 }}><Link className="button" href={`/evals?run=${r.id}`}>Enter the result</Link></p>
         </section>

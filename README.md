@@ -1,10 +1,11 @@
 # Schliff data platform
 
-Turns raw robot recordings into training-ready LeRobot datasets, and records whether that raised task success on the SO-101. Python pipeline and FastAPI in `backend/`, Next.js in `frontend/`.
+Turns raw robot recordings into training-ready LeRobot datasets, and records whether that raised task success on the SO-101. Python pipeline and FastAPI in `backend/`, Next.js in `frontend/`, public site in `site/`.
 
 ```
 backend/    Python: pipeline, FastAPI, CLI, tests. All data is in backend/data/
 frontend/   Next.js UI. Talks to the backend only through /api
+site/       Public landing page and request form. Hosted separately, no access to datasets
 ```
 
 ## Run
@@ -13,13 +14,13 @@ Needs `uv`, `pnpm` and `ffmpeg`.
 
 ```bash
 make setup
-make dev      # http://127.0.0.1:3000 (landing page), /datasets (platform)
+make dev      # platform on http://127.0.0.1:3000, public site on http://127.0.0.1:3001
 make test
 ```
 
-Both servers listen on this computer only.
+All of them listen on this computer only.
 
-## Sign-in and landing page
+## Sign-in
 
 Sign-in is off until the first account exists. There is no public sign-up:
 
@@ -31,9 +32,52 @@ uv run datalab user-remove you@example.com   # removing the last account turns s
 
 Create an account before making the platform reachable by anyone else.
 
-- "Request a sample" entries appear in the platform under **Requests**.
-- The result on the landing page comes from `frontend/lib/receipt.ts`. It says "pending" until you enter real trials.
-- Set `NEXT_PUBLIC_SITE_URL` to the public address when building, so shared links show the preview picture.
+## Public site
+
+`site/` is a separate app with the landing page, request form, Impressum and privacy policy. It holds no
+datasets and has no access to the platform. It needs a host that runs Node 20 or newer, and a Postgres database.
+
+1. Fill in `site/lib/legal.ts` and have the Impressum and privacy policy checked. The build stops until this is done.
+2. Set `NEXT_PUBLIC_SITE_URL` and `DATABASE_URL` on the host (see `site/.env.example`).
+3. Use `site/` as the root folder, `pnpm build` to build and `pnpm start` to run.
+
+Read the requests in the platform under **Requests** by starting it with the same database:
+
+```bash
+SITE_DATABASE_URL=postgres://... make dev
+```
+
+Without a database, the local site hands requests to the local platform. Requests are deleted after 12 months.
+The result on the landing page comes from `site/lib/receipt.ts` and says "pending" until you enter real trials.
+
+## Recording with an SO-101
+
+Run these from your LeRobot environment. `push_to_hub` is **on** by default in LeRobot, which uploads the recording.
+
+```bash
+lerobot-find-cameras opencv      # note the number of the wrist and the top camera
+lerobot-record \
+  --robot.type=so101_follower --robot.port=<FOLLOWER_PORT> --robot.id=follower \
+  --teleop.type=so101_leader --teleop.port=<LEADER_PORT> --teleop.id=leader \
+  --robot.cameras="{wrist: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}, top: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}}" \
+  --dataset.repo_id=local/block_in_bowl --dataset.single_task="Put the block in the bowl" \
+  --dataset.num_episodes=10 --dataset.episode_time_s=30 --dataset.reset_time_s=10 \
+  --dataset.push_to_hub=false
+```
+
+LeRobot adds the date and time to the folder name, under `~/.cache/huggingface/lerobot/local/`.
+Import that folder, then fill in **Recording details** on the dataset page.
+
+## Comparing raw and refined
+
+1. Export the kept episodes, then train on v1 and on the new version with the same steps, batch size and seed.
+2. Run 50 trials with each policy from the same marked start positions.
+3. On the training run, choose **Enter the result**. This links the trials to the run, so differing setups are pointed out.
+
+**Label check** measures how often automatic labels are right, and **Metrics** tracks cost, QA pass rate, automation
+and usable hours. Turn off **Count in metrics** for demo data.
+
+When an update adds database columns, the backend first saves a copy as `backend/data/datalab.backup-<date>.db`.
 
 ## From demos to a receipt
 

@@ -7,11 +7,8 @@ const grotesk = Space_Grotesk({ variable: "--font-grotesk", subsets: ["latin"] }
 const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: { default: "Schliff · Training-ready robot data", template: "%s · Schliff" },
-  description: "Schliff turns raw teleop recordings into training-ready robot data.",
-  openGraph: { type: "website", siteName: "Schliff" },
-  twitter: { card: "summary_large_image" },
+  title: { default: "Schliff Labs", template: "%s · Schliff Labs" },
+  robots: { index: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

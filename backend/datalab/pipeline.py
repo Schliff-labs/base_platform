@@ -17,7 +17,7 @@ from datalab import config
 from datalab.core.context import WORKERS, Context
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError, LeRobotFolder, file_sha256, open_folder
-from datalab.core.models import Dataset, Episode, QAResult, Segment, now
+from datalab.core.models import Contributor, Dataset, Episode, LabelCheck, QAResult, Segment, now
 from datalab.core.registry import modules
 from datalab.core.video import VideoError, probe
 
@@ -181,6 +181,11 @@ def _replace_auto_segments(db, episode_id: int, segments: list[Segment]) -> None
     """Never overwrites labels a person has edited."""
     if db.exec(select(Segment).where(Segment.episode_id == episode_id, Segment.origin == "manual")).first():
         return
+    old = db.exec(select(Segment).where(Segment.episode_id == episode_id)).all()
+    if sorted((s.label, s.t_start, s.t_end) for s in old) == sorted((s.label, s.t_start, s.t_end) for s in segments):
+        return
+    # The labels changed, so verdicts on the old ones no longer say anything about them.
+    db.exec(delete(LabelCheck).where(LabelCheck.episode_id == episode_id))
     db.exec(delete(Segment).where(Segment.episode_id == episode_id))
     db.add_all(segments)
 
@@ -195,6 +200,7 @@ def apply_suggestions(dataset_id: int) -> dict:
             if not results:
                 continue
             ep.status = "rejected" if any(r.flags for r in results) else "kept"
+            ep.decided_by = "auto"
             counts[ep.status] += 1
             db.add(ep)
         db.commit()
@@ -208,6 +214,7 @@ def export(dataset_id: int, progress=_quiet) -> dict:
     """Writes the kept episodes as the next version of the dataset, then loads it back to check it."""
     with session() as db:
         dataset = db.get(Dataset, dataset_id)
+        contributor = db.get(Contributor, dataset.contributor_id) if dataset.contributor_id else None
         episodes = list(db.exec(select(Episode).where(Episode.dataset_id == dataset_id).order_by(Episode.index)))
         ids = [e.id for e in episodes]
         segments = list(db.exec(select(Segment).where(Segment.episode_id.in_(ids)).order_by(Segment.t_start)))
@@ -229,7 +236,7 @@ def export(dataset_id: int, progress=_quiet) -> dict:
         _write_kept(dataset, episodes, kept, root)
         progress(2, 4, "Attaching labels")
         new_index = {e.id: i for i, e in enumerate(kept)}
-        _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa)
+        _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor)
         progress(3, 4, "Loading it back to check")
         _verify(root, sum(e.n_frames for e in kept), len(kept))
         result = _register_lerobot(root, dataset.name, version, "curated", dataset.id, True, "", _quiet)
@@ -242,7 +249,7 @@ def export(dataset_id: int, progress=_quiet) -> dict:
         ).all()
         by_parent = {}
         for copy, original in zip(copies, kept, strict=True):
-            copy.status, copy.parent_episode_id = "kept", original.id
+            copy.status, copy.decided_by, copy.parent_episode_id = "kept", original.decided_by, original.id
             by_parent[original.id] = copy.id
             db.add(copy)
         for row in [*segments, *qa]:
@@ -271,7 +278,7 @@ def _write_kept(dataset: Dataset, episodes: list[Episode], kept: list[Episode], 
         modify_tasks(LeRobotDataset(repo_id, root=root), episode_tasks=tasks)
 
 
-def _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa) -> None:
+def _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor) -> None:
     """Labels go next to the data. Policies such as ACT ignore them, so training input is unchanged."""
     out = root / "meta/datalab"
     out.mkdir(parents=True)
@@ -291,6 +298,13 @@ def _write_labels(root, dataset, version, episodes, kept, new_index, segments, q
         "version": version,
         "parent": {"version": dataset.version, "root": dataset.root},
         "created_at": now().isoformat(),
+        "recording": {
+            "contributor": contributor.code if contributor else None,
+            "consent_version": contributor.consent_version if contributor else None,
+            "protocol_version": dataset.protocol_version or None,
+            "hardware": dataset.hardware or None,
+            "robot_type": dataset.robot_type,
+        },
         "kept": [{"index": new_index[e.id], "parent_index": e.index, "checksum": e.checksum} for e in kept],
         "dropped": [
             {

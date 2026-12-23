@@ -129,7 +129,7 @@ def checkpoint(run: TrainRun) -> str | None:
     return str(path) if path.exists() else None
 
 
-def rollout_command(run: TrainRun, dataset: Dataset, trials: int = 20) -> str | None:
+def rollout_command(run: TrainRun, dataset: Dataset, trials: int = 50) -> str | None:
     """What to run on the SO-101 to get the numbers for the eval card."""
     path = checkpoint(run)
     if not path:

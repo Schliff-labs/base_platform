@@ -6,6 +6,9 @@ import { useState } from "react";
 import { ErrorNote } from "@/components/ui";
 import { api, useApi, type AuthState } from "@/lib/api";
 
+// The public landing page is a separate app (see ../site).
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3001";
+
 /** Only paths on this site, so a crafted link can't send people elsewhere after signing in. */
 function safeNext(next: string | null): string {
   if (!next) return "/datasets";
@@ -48,7 +51,7 @@ export function SignInForm() {
         <ErrorNote>{error}</ErrorNote>
         <button className="primary" disabled={busy || data?.enabled === false}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
-      <p className="after">No account yet? <Link className="link" href="/request?for=access">Request access</Link></p>
+      <p className="after">No account yet? <a className="link" href={`${SITE}/request?for=access`}>Request access</a></p>
     </>
   );
 }
