@@ -12,15 +12,15 @@ const DOTS = [
 const LINES = [[123, 103], [174, 164], [225, 225], [276, 287]];
 
 const STEPS = [
-  ["01 · Capture", "Real hands, real work", "Tradespeople record long, dexterous tasks on the job. Consented, anonymized, audio off."],
-  ["02 · Refine", "Quality before volume", "Our pipeline checks every episode, drops the bad ones, segments grasps and labels each step."],
-  ["03 · Prove", "Tested on a robot", "We train a policy on raw and refined data and count the successes. You get the receipt."],
+  ["01 · Capture", "Real hands, real work", "We start with teleoperated robot demos. Next come long, dexterous tasks recorded by tradespeople on the job, with their consent."],
+  ["02 · Refine", "Quality before volume", "Our pipeline checks every episode, flags the bad ones and drafts a label for each step. A person makes the final call."],
+  ["03 · Prove", "Next: tested on a robot", "We will train one policy on raw data and one on refined data, then count the successes on the same robot."],
 ];
 const REASONS = [
-  ["Long-horizon, dexterous", "Multi-step trade tasks, not table-top toys."],
+  ["Long-horizon, dexterous", "We are working toward multi-step trade tasks, not table-top toys."],
   ["Your schema", "LeRobot today, RLDS and custom formats next."],
-  ["Clean rights", "Consent and licensing for every recording."],
-  ["Fair to the makers", "The people who record share in the revenue."],
+  ["Clean rights", "No dataset is exported until consent is confirmed."],
+  ["Fair to the makers", "We want the people who record to share in the revenue."],
 ];
 
 function Signal() {
@@ -49,7 +49,7 @@ export default function Landing() {
           <div>
             <p className="eyebrow">Manipulation data, refined</p>
             <h1>From fog<br />to signal.</h1>
-            <p>Schliff turns raw teleop and egocentric recordings of real tradespeople into training-ready robot data. Every dataset is tested on a robot before it ships.</p>
+            <p>Schliff turns raw teleop recordings into training-ready robot data. Every episode is checked before it ships. Next, we test the results on a real robot.</p>
             <div className="row"><Link className="button primary" href="/request">Request a sample</Link><Link className="button" href="/signin">Sign in</Link></div>
           </div>
           <Signal />
@@ -63,15 +63,15 @@ export default function Landing() {
         <section className="wrap proof" id="proof">
           <div>
             <div>
-              <p className="eyebrow">Every dataset ships with an eval card</p>
-              <h2>Same task. Same robot. More successes.</h2>
+              <p className="eyebrow">How we will prove it</p>
+              <h2>Same task. Same robot. Raw against refined.</h2>
             </div>
             <div>
               <dl>
                 <div><dt>Raw data</dt><dd>{RECEIPT ? `${RECEIPT.raw} / ${RECEIPT.trials}` : "pending"}</dd></div>
                 <div><dt>Refined by Schliff</dt><dd>{RECEIPT ? `${RECEIPT.refined} / ${RECEIPT.trials}` : "pending"}</dd></div>
               </dl>
-              <p>{RECEIPT ? `${RECEIPT.policy}, ${RECEIPT.trials} trials each. Task: ${RECEIPT.task}.` : "Policy, trials and task listed on every card. Our first results will appear here."}</p>
+              <p>{RECEIPT ? `${RECEIPT.policy}, ${RECEIPT.trials} trials each. Task: ${RECEIPT.task}.` : "No robot trials yet. Our first results will appear here, with the policy, trials and task."}</p>
             </div>
           </div>
         </section>
@@ -79,7 +79,7 @@ export default function Landing() {
         <section className="wrap labs" id="labs">
           <div>
             <h2>For robotics labs</h2>
-            <p>Tell us where your model fails. We bring the data for that task, in the format you train on.</p>
+            <p>Tell us where your model fails. We want to build the data for that task, in the format you train on.</p>
             <Link className="button primary" href="/request">Request a sample</Link>
           </div>
           <ul>{REASONS.map(([title, text]) => <li key={title}><b>{title}</b><p>{text}</p></li>)}</ul>

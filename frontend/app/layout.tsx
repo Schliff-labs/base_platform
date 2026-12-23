@@ -8,8 +8,8 @@ const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["lati
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: { default: "Schliff · Robot training data, tested on a robot", template: "%s · Schliff" },
-  description: "Schliff turns raw teleop and egocentric recordings into training-ready robot data.",
+  title: { default: "Schliff · Training-ready robot data", template: "%s · Schliff" },
+  description: "Schliff turns raw teleop recordings into training-ready robot data.",
   openGraph: { type: "website", siteName: "Schliff" },
   twitter: { card: "summary_large_image" },
 };

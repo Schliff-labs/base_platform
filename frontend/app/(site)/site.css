@@ -52,7 +52,7 @@ html { scroll-behavior: smooth; }
 .labs li b { display: block; font-weight: 600; margin-bottom: 2px; }
 
 .foot { border-top: 1px solid var(--line); }
-.foot > div { display: flex; justify-content: space-between; gap: 16px; padding-top: 22px; padding-bottom: 40px; font-size: 13px; color: var(--muted); }
+.site .foot > div { display: flex; justify-content: space-between; gap: 16px; padding-top: 22px; padding-bottom: 40px; font-size: 13px; color: var(--muted); }
 
 /* sign in and request a sample */
 .gate { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }

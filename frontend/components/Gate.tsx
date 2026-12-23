@@ -9,7 +9,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
         <Link href="/" className="logo"><Mark size={22} /><b>Schliff</b><small>by Nebel Labs</small></Link>
         <div>
           <h1>From fog<br />to <em>signal.</em></h1>
-          <p>Raw recordings in. Training-ready, robot-tested data out.</p>
+          <p>Raw recordings in. Training-ready data out.</p>
         </div>
         <small>© 2026 Nebel Labs</small>
       </aside>

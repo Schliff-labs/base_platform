@@ -16,7 +16,7 @@ export default function Image() {
         <span>From fog</span>
         <span style={{ display: "flex" }}>to&nbsp;<span style={{ color: "#c7f35e" }}>signal.</span></span>
       </div>
-      <span style={{ fontSize: 32, color: "#9fa2a9" }}>Training-ready robot data, tested on a robot.</span>
+      <span style={{ fontSize: 32, color: "#9fa2a9" }}>Raw recordings in. Training-ready data out.</span>
     </div>,
     size,
   );

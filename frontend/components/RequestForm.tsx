@@ -30,7 +30,7 @@ export function RequestForm() {
   return (
     <>
       <h2>{access ? "Request access" : "Request a sample"}</h2>
-      <p>{access ? "Tell us who you are and what you want to use Schliff for." : "Tell us where your model fails. We reply with data for that task."}</p>
+      <p>{access ? "Tell us who you are and what you want to use Schliff for." : "Tell us where your model fails. We will tell you what we can offer for that task."}</p>
       <form method="post" onSubmit={(e) => { e.preventDefault(); void submit(new FormData(e.currentTarget)); }}>
         <label>Name<input name="name" autoComplete="name" maxLength={120} required /></label>
         <label>Email<input name="email" type="email" autoComplete="email" placeholder="you@lab.ai" maxLength={200} required /></label>
