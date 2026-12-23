@@ -59,6 +59,9 @@ export interface EvalRun {
   train_steps: number; trials: number; successes: number; notes: string; date: string;
 }
 
+export interface AuthState { enabled: boolean; email: string | null }
+export interface SampleRequest { id: number; name: string; email: string; lab: string; message: string; created_at: string }
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const form = body instanceof FormData;
   let res: Response;
@@ -78,6 +81,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     data = JSON.parse(text);
   } catch {
     throw new Error("The backend isn't responding. Is it running on port 8000?");
+  }
+  if (res.status === 401 && path !== "/auth" && !location.pathname.startsWith("/signin")) {
+    location.assign(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
   }
   if (!res.ok) {
     const detail = (data as { detail?: unknown }).detail;

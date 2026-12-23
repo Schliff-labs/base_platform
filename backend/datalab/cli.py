@@ -1,4 +1,4 @@
-"""datalab ingest | run | keep-clean | export | eval-add | demo | serve"""
+"""datalab ingest | run | keep-clean | export | eval-add | user-add | demo | serve"""
 
 from pathlib import Path
 from typing import Annotated
@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 from sqlmodel import select
 
-from datalab import config, evals, pipeline
+from datalab import auth, config, evals, pipeline
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError
 from datalab.core.models import Dataset, EvalRun
@@ -105,6 +105,26 @@ def check_demo(dataset: str):
         expected = planted.get(r["index"])
         ok = expected in r["flags"] if expected else not r["flags"]
         typer.echo(f"{'ok  ' if ok else 'MISS'} ep {r['index']:>3} planted={expected or '-':<14} flags={r['flags']}")
+
+
+@app.command()
+def user_add(email: str, password: Annotated[str, typer.Option(prompt=True, hide_input=True, confirmation_prompt=True)]):
+    """Create an account, or reset its password. The first account turns sign-in on."""
+    with session() as db:
+        try:
+            user = auth.set_password(db, email, password)
+        except auth.AuthError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"{user.email} can now sign in. The platform requires sign-in while any account exists.")
+
+
+@app.command()
+def user_remove(email: str):
+    """Delete an account. Removing the last one turns sign-in off."""
+    with session() as db:
+        if not auth.remove(db, email):
+            raise typer.BadParameter(f"No account {email}")
+        typer.echo("Removed." if auth.enabled(db) else "Removed. No accounts are left, so sign-in is off.")
 
 
 @app.command()

@@ -65,7 +65,7 @@ export default function DatasetPage() {
 
   return (
     <>
-      <p className="crumbs"><Link href="/">Datasets</Link> / {d.name}</p>
+      <p className="crumbs"><Link href="/datasets">Datasets</Link> / {d.name}</p>
       <div className="head">
         <div>
           <div className="row">

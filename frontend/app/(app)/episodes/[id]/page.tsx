@@ -130,7 +130,7 @@ export default function EpisodePage() {
 
   return (
     <>
-      <p className="crumbs"><Link href="/">Datasets</Link> / <Link href={`/datasets/${ep.dataset.id}`}>{ep.dataset.name} v{ep.dataset.version}</Link> / {episodeName(ep)}</p>
+      <p className="crumbs"><Link href="/datasets">Datasets</Link> / <Link href={`/datasets/${ep.dataset.id}`}>{ep.dataset.name} v{ep.dataset.version}</Link> / {episodeName(ep)}</p>
       <div className="head">
         <div className="row"><h1 className="mono">{episodeName(ep)}</h1><StatusText status={ep.status} /></div>
         <div className="row">

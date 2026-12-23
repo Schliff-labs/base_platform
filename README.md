@@ -13,11 +13,27 @@ Needs `uv`, `pnpm` and `ffmpeg`.
 
 ```bash
 make setup
-make dev      # UI on http://127.0.0.1:3000, API docs on http://127.0.0.1:8000/docs
+make dev      # http://127.0.0.1:3000 (landing page), /datasets (platform)
 make test
 ```
 
-There are no user accounts, so both servers listen on this computer only.
+Both servers listen on this computer only.
+
+## Sign-in and landing page
+
+Sign-in is off until the first account exists. There is no public sign-up:
+
+```bash
+cd backend
+uv run datalab user-add you@example.com      # asks for a password; run again to reset it
+uv run datalab user-remove you@example.com   # removing the last account turns sign-in off
+```
+
+Create an account before making the platform reachable by anyone else.
+
+- "Request a sample" entries appear in the platform under **Requests**.
+- The result on the landing page comes from `frontend/lib/receipt.ts`. It says "pending" until you enter real trials.
+- Set `NEXT_PUBLIC_SITE_URL` to the public address when building, so shared links show the preview picture.
 
 ## From demos to a receipt
 

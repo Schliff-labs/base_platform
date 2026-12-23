@@ -104,3 +104,28 @@ class Job(SQLModel, table=True):
     result: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=now)
     finished_at: datetime | None = None
+
+
+class User(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    email: str = Field(unique=True, index=True)
+    salt: str
+    password_hash: str
+    created_at: datetime = Field(default_factory=now)
+
+
+class UserSession(SQLModel, table=True):
+    token_hash: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="user.id")
+    expires_at: datetime
+
+
+class SampleRequest(SQLModel, table=True):
+    """Sent from the landing page by someone who wants data."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    email: str
+    lab: str = ""
+    message: str
+    created_at: datetime = Field(default_factory=now)

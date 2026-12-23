@@ -1,26 +1,37 @@
-"""HTTP API. Runs on this machine only and has no user accounts, so keep it on localhost."""
+"""HTTP API. Open on localhost until an account exists; after that it needs a sign-in."""
 
 import itertools
 import logging
 import shutil
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete
 from sqlmodel import Session, select
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from datalab import bench, config, evals, jobs, pipeline, training
+from datalab import auth, bench, config, evals, jobs, pipeline, training
 from datalab.core.context import Context
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError
-from datalab.core.models import SEGMENT_LABELS, Dataset, Episode, EvalRun, Job, QAResult, Segment, TrainRun
+from datalab.core.models import (
+    SEGMENT_LABELS,
+    Dataset,
+    Episode,
+    EvalRun,
+    Job,
+    QAResult,
+    SampleRequest,
+    Segment,
+    TrainRun,
+)
 from datalab.core.registry import modules
 from datalab.core.video import VideoError, browser_preview
 
@@ -39,6 +50,19 @@ app = FastAPI(title="Schliff Labs data platform", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
 
+# Reachable without signing in: the sign-in itself and the landing page's form.
+PUBLIC = {("GET", "/api/auth"), ("POST", "/api/auth"), ("DELETE", "/api/auth"), ("POST", "/api/requests")}
+
+
+@app.middleware("http")
+async def _require_sign_in(request: Request, call_next):
+    if (request.method, request.url.path) not in PUBLIC:
+        with session() as db:
+            if auth.enabled(db) and not auth.current_user(db, request.cookies.get(auth.COOKIE)):
+                return JSONResponse({"detail": "Please sign in"}, 401)
+    return await call_next(request)
+
+
 @app.exception_handler(DatasetError)
 async def _dataset_error(_: Request, exc: DatasetError):
     return JSONResponse({"detail": str(exc)}, 400)
@@ -54,6 +78,83 @@ def _get(db: Session, model, id_: int):
 def _editable(db: Session, episode: Episode) -> None:
     if _get(db, Dataset, episode.dataset_id).kind != "raw":
         raise HTTPException(409, "Curated versions are frozen. Edit the raw version and export again.")
+
+
+# ---------- sign-in ----------
+
+
+class Credentials(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+@app.get("/api/auth")
+def auth_state(request: Request):
+    with session() as db:
+        user = auth.current_user(db, request.cookies.get(auth.COOKIE))
+        return {"enabled": auth.enabled(db), "email": user.email if user else None}
+
+
+@app.post("/api/auth")
+def sign_in(body: Credentials, request: Request, response: Response):
+    with session() as db:
+        if not auth.enabled(db):
+            raise HTTPException(400, "No accounts exist yet")
+        try:
+            token = auth.sign_in(db, body.email, body.password)
+        except auth.AuthError as exc:
+            raise HTTPException(401, str(exc)) from exc
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(
+        auth.COOKIE, token, max_age=int(auth.LIFETIME.total_seconds()), httponly=True, samesite="lax", secure=https
+    )
+    return {"ok": True}
+
+
+@app.delete("/api/auth", status_code=204)
+def sign_out(request: Request, response: Response) -> None:
+    with session() as db:
+        auth.sign_out(db, request.cookies.get(auth.COOKIE))
+    response.delete_cookie(auth.COOKIE)
+
+
+# ---------- requests from the landing page ----------
+
+MAX_REQUESTS_PER_HOUR = 30
+_request_times: list[float] = []
+
+
+class SampleRequestIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    lab: str = Field(default="", max_length=200)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+@app.post("/api/requests", status_code=201)
+def add_request(body: SampleRequestIn):
+    # Anyone can call this, so cap how fast it can fill the database.
+    _request_times[:] = [t for t in _request_times if time.monotonic() - t < 3600]
+    if len(_request_times) >= MAX_REQUESTS_PER_HOUR:
+        raise HTTPException(429, "Too many requests right now. Please try again later.")
+    _request_times.append(time.monotonic())
+    with session() as db:
+        db.add(SampleRequest(**body.model_dump()))
+        db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/requests")
+def list_requests() -> list[SampleRequest]:
+    with session() as db:
+        return db.exec(select(SampleRequest).order_by(SampleRequest.id.desc())).all()
+
+
+@app.delete("/api/requests/{request_id}", status_code=204)
+def delete_request(request_id: int) -> None:
+    with session() as db:
+        db.delete(_get(db, SampleRequest, request_id))
+        db.commit()
 
 
 # ---------- datasets ----------

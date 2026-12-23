@@ -16,4 +16,4 @@ frontend:
 
 test:
 	cd backend && uv run --extra hands pytest -q
-	cd frontend && pnpm exec tsc --noEmit
+	cd frontend && pnpm exec next typegen && pnpm exec tsc --noEmit

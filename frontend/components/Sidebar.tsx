@@ -1,12 +1,13 @@
 "use client";
 
+import { Mark } from "@/components/Mark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useApi, type Bench, type DatasetSummary } from "@/lib/api";
+import { api, useApi, type AuthState, type Bench, type DatasetSummary, type SampleRequest } from "@/lib/api";
 
 const ITEMS = [
-  ["/", "Datasets"], ["/episodes", "Episodes"], ["/review", "Review queue"], ["/pipelines", "Pipelines"],
-  ["/exports", "Exports"], ["/training", "Training"], ["/evals", "Eval runs"],
+  ["/datasets", "Datasets"], ["/episodes", "Episodes"], ["/review", "Review queue"], ["/pipelines", "Pipelines"],
+  ["/exports", "Exports"], ["/training", "Training"], ["/evals", "Eval runs"], ["/requests", "Requests"],
 ] as const;
 
 function TestBench() {
@@ -24,26 +25,38 @@ function TestBench() {
   );
 }
 
+function Account() {
+  const { data } = useApi<AuthState>("/auth");
+  if (!data?.email) return null;
+  return (
+    <div className="account">
+      <span title={data.email}>{data.email}</span>
+      <button className="plain" onClick={() => api("/auth", "DELETE").then(() => location.assign("/"))}>Sign out</button>
+    </div>
+  );
+}
+
 export function Sidebar() {
   const path = usePathname();
   const { data } = useApi<DatasetSummary[]>("/datasets", 10000);
+  const { data: requests } = useApi<SampleRequest[]>("/requests", 30000);
   const names = new Set(data?.map((d) => d.name)).size;
   const left = data?.filter((d) => d.kind === "raw").reduce((n, d) => n + d.status.new, 0) ?? 0;
-  const count: Record<string, number> = { "/": names, "/review": left };
-  const active = (href: string) => (href === "/" ? path === "/" || path.startsWith("/datasets") : path.startsWith(href));
+  const count: Record<string, number> = { "/datasets": names, "/review": left, "/requests": requests?.length ?? 0 };
   return (
     <aside className="side">
       <Link href="/" className="brand">
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><path d="M9 3 16.2 12.2 13.4 15H4.6L1.8 12.2Z" fill="none" stroke="var(--lime)" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        <Mark />
         <b>Schliff</b>
         <small>by Nebel Labs</small>
       </Link>
       <nav>
         {ITEMS.map(([href, label]) => (
-          <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}>{label}{!!count[href] && <span className="num">{count[href]}</span>}</Link>
+          <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>{label}{!!count[href] && <span className="num">{count[href]}</span>}</Link>
         ))}
       </nav>
       <TestBench />
+      <Account />
     </aside>
   );
 }
