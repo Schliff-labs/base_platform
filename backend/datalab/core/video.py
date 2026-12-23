@@ -55,6 +55,35 @@ def probe(path: Path) -> dict:
     }
 
 
+# What a container may still say about itself after stripping. Everything else counts as personal.
+HARMLESS_TAGS = {
+    "major_brand", "minor_version", "compatible_brands", "encoder", "handler_name", "vendor_id", "language", "duration",
+}  # fmt: skip
+
+
+def strip_private(src: Path, folder: Path) -> Path:
+    """Copies only the picture: no sound, location, device, dates or data tracks. Quality is unchanged.
+
+    Reads the copy back and raises VideoError if anything private is left.
+    """
+    out = folder / f"{src.stem}.clean{'.mkv' if src.suffix.lower() in ('.mkv', '.webm') else '.mov'}"
+    try:
+        _run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-c", "copy"]
+            + ["-map_metadata", "-1", "-map_chapters", "-1", str(out)]
+        )
+        info = json.loads(_run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(out)]))
+        left = {s["codec_type"] for s in info["streams"]} - {"video"}
+        for part in [info["format"], *info["streams"]]:
+            left |= {tag for tag in part.get("tags", {}) if tag.lower() not in HARMLESS_TAGS}
+        if left:
+            raise VideoError(f"could not remove {', '.join(sorted(left))}")
+    except BaseException:
+        out.unlink(missing_ok=True)
+        raise
+    return out
+
+
 def sample_frames(clip: Clip, fps: float = 5, width: int = 320) -> np.ndarray:
     """RGB frames, shape (n, h, w, 3), downscaled to `width`."""
     info = probe(clip.path)

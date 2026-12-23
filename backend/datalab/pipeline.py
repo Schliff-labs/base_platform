@@ -19,7 +19,7 @@ from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError, LeRobotFolder, file_sha256, open_folder
 from datalab.core.models import Contributor, Dataset, Episode, LabelCheck, QAResult, Segment, now
 from datalab.core.registry import modules
-from datalab.core.video import VideoError, probe
+from datalab.core.video import VideoError, probe, strip_private
 
 
 def _quiet(done, total, message):
@@ -99,14 +99,22 @@ def _register_lerobot(root, name, version, kind, parent_id, consent, task, progr
 
 
 def ingest_videos(files: list[tuple[str, Path]], name: str, consent: bool, task: str = "") -> dict:
-    """Registers egocentric videos. `files` are (original name, path of a temporary copy)."""
+    """Registers egocentric videos without their sound and metadata.
+
+    `files` are (original name, path of a temporary copy, which the caller deletes).
+    """
     name = slug(name)
-    infos = []
-    for original, path in files:
+    infos, clean = [], []
+    for i, (original, path) in enumerate(files):
         try:
             infos.append(probe(path))
         except VideoError as exc:
             raise DatasetError(f"{original} is not a readable video: {exc}") from exc
+        try:
+            named = path.rename(path.with_name(f"{i}{Path(original).suffix.lower()}"))
+            clean.append(strip_private(named, path.parent))
+        except VideoError as exc:
+            raise DatasetError(f"{original} was not stored: removing its sound and location failed ({exc})") from exc
     with session() as db:
         _require_new_name(db, name)
         root = config.subdir("raw") / f"{name}_v1"
@@ -114,8 +122,8 @@ def ingest_videos(files: list[tuple[str, Path]], name: str, consent: bool, task:
         dataset = Dataset(name=name, source="egocentric", task=task, root=str(root), fps=round(infos[0]["fps"], 3))
         db.add(dataset)
         db.flush()
-        for i, ((original, path), info) in enumerate(zip(files, infos)):
-            target = root / f"episode_{i:03d}{Path(original).suffix.lower() or '.mp4'}"
+        for i, (path, info) in enumerate(zip(clean, infos, strict=True)):
+            target = root / f"episode_{i:03d}{path.suffix}"
             shutil.move(path, target)
             db.add(
                 Episode(

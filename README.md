@@ -135,6 +135,7 @@ class MyCheck:
 ## Limits
 
 - The test bench card only checks whether two USB serial devices are plugged in. It doesn't talk to the arms.
+- Uploaded videos are stored without sound, location, dates or device details. Your original file is not changed, and faces are not blurred.
 - Egocentric video can be added and checked, but not labelled automatically or exported: it has no robot actions.
 - Step labels are written to `meta/datalab/segments.parquet` in the export. ACT ignores them.
 - Restarting the backend stops a running training.

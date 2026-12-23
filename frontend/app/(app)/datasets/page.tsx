@@ -47,7 +47,9 @@ function AddDataset() {
             <small>The folder lerobot-record wrote. It is copied, never changed.</small>
           </label>
         ) : (
-          <label>Video files<input name="files" type="file" accept="video/*" multiple required /></label>
+          <label>Video files<input name="files" type="file" accept="video/*" multiple required />
+            <small>Sound, location and device details are removed before a video is stored. Faces are not blurred.</small>
+          </label>
         )}
         <label>Name<input name="name" required maxLength={80} placeholder="screw_pick" /></label>
         <label>Task sentence<input name="task" placeholder={source === "teleop" ? "Taken from the recording if empty" : "Tighten the pipe fitting"} /></label>

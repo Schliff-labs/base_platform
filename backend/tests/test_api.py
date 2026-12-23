@@ -1,4 +1,5 @@
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -33,6 +34,50 @@ def test_upload_and_check_egocentric_video(client, wait, tmp_path):
     assert broken.status_code == 400 and "a.mp4" in broken.json()["detail"]
     job = wait(client.post(f"/api/datasets/{ds['id']}/export"))
     assert job["status"] == "failed" and "no robot actions" in job["error"]
+
+
+@pytest.mark.parametrize("suffix", ["mov", "mp4", "mkv"])
+def test_upload_removes_sound_and_location(client, tmp_path, suffix):
+    video = tmp_path / f"phone.{suffix}"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=30"]
+        + ["-f", "lavfi", "-i", "sine=duration=2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac"]
+        + ["-metadata", "location=+48.1371+011.5754/", "-metadata", "comment=private", "-metadata", "make=Phone"]
+        + ["-metadata:s:v:0", "title=private", "-movflags", "use_metadata_tags", str(video)],
+        check=True,
+    )
+    assert b"+48.1371" in video.read_bytes()
+    r = client.post(
+        "/api/datasets/upload",
+        files=[("files", (video.name, video.read_bytes(), "video/mp4"))],
+        data={"name": f"private_{suffix}", "consent": "true"},
+    )
+    assert r.status_code == 201, r.text
+    (stored,) = Path(client.get(f"/api/datasets/{r.json()['dataset_id']}").json()["root"]).iterdir()
+    kept = stored.read_bytes()
+    assert not any(secret in kept for secret in (b"+48.1371", b"private", b"Phone"))
+    assert _streams(stored) == ["video"]
+    assert _frames(stored) == _frames(video)  # the picture is untouched
+
+
+def _streams(path):
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.split()
+
+
+def _frames(path):
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:v:0", "-f", "framemd5", "-"]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+    return [line.split(",")[-1].strip() for line in out.splitlines() if not line.startswith("#")]
+
+
+def test_a_video_that_cannot_be_cleaned_is_not_stored(client, tmp_path, monkeypatch):
+    video = tmp_path / "a.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1", str(video)], check=True)
+    monkeypatch.setattr("datalab.core.video.HARMLESS_TAGS", set())
+    r = client.post("/api/datasets/upload", files=[("files", ("a.mp4", video.read_bytes()))], data={"name": "unclean"})
+    assert r.status_code == 400 and "was not stored" in r.json()["detail"]
+    assert "unclean" not in {d["name"] for d in client.get("/api/datasets").json()}
 
 
 def test_receipt_only_compares_equal_training(client, wait, imported):
