@@ -19,6 +19,10 @@ export default function Privacy() {
       <h2>When you send a request</h2>
       <p>We store the name, email address, lab or company, message and time you sent, and use them only to answer you. The legal basis is taking steps at your request before a contract (Art. 6(1)(b) GDPR) or, otherwise, our legitimate interest in answering you (Art. 6(1)(f) GDPR). Name, email and message are required, because we can&apos;t answer without them.</p>
       <p>The data is stored with <Detail value={LEGAL.database} name="database" />. We delete it after 12 months, or earlier if you ask.</p>
+      <h2>Transfer of data to the USA</h2>
+      <p>This site and its database run on servers in Amsterdam, the Netherlands. They are operated for us by Railway Corporation, a company in the USA, which processes the data on our behalf. Railway runs its service largely from the USA, so your data may be transferred there or accessed from there. This applies to the technical data from your visit and to the details in your request.</p>
+      <p>Railway states that it is certified under the EU-U.S. Data Privacy Framework. For certified companies, the European Commission has decided that the USA offers adequate protection (Art. 45 GDPR). Where that decision does not apply, the transfer is based on the European Commission&apos;s standard contractual clauses (Art. 46(2)(c) GDPR), which are part of <a href="https://railway.com/legal/dpa" rel="noreferrer">Railway&apos;s data processing agreement</a>.</p>
+      <p>US authorities may be able to access data held by US companies. You can check Railway&apos;s certification in the <a href="https://www.dataprivacyframework.gov/list" rel="noreferrer">Data Privacy Framework list</a>, and ask us for a copy of the clauses.</p>
       <h2>Your rights</h2>
       <p>You can ask us for access to your data, and to correct, delete, restrict or transfer it. You can object to processing that is based on our legitimate interest. Write to the email address above.</p>
       <p>You can also complain to a data protection authority, for example the one where you live.</p>

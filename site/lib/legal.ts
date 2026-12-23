@@ -14,9 +14,9 @@ export const LEGAL = {
   representative: "", // for a company: who represents it
   register: "", // e.g. register court and number
   vatId: "",
-  // Named in the privacy policy, with where they process data.
-  host: "",
-  database: "",
+  // Named in the privacy policy. If you change provider or region, also rewrite its section on the USA.
+  host: "Railway Corporation (USA)",
+  database: "Railway Corporation (USA)",
 };
 
 const OPTIONAL = ["phone", "representative", "register", "vatId"];
