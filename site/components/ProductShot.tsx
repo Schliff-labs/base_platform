@@ -5,10 +5,10 @@ import { EPISODES } from "@/lib/episodes";
  * Verdicts and lengths are what the platform reported for these four episodes.
  */
 const ROWS = [
-  { id: "ep_000", length: "30.0 s", flags: ["no_grasp", "idle 22.3 s"] },
-  { id: "ep_001", length: "30.0 s", flags: ["not_released"] },
-  { id: "ep_002", length: "30.0 s", flags: [] },
-  { id: "ep_003", length: "29.3 s", flags: [] },
+  { id: "ep_000", length: "30.0 s", flags: ["no_grasp", "idle 22.3 s"], note: "gripper never opened" },
+  { id: "ep_001", length: "30.0 s", flags: ["not_released"], note: "" },
+  { id: "ep_002", length: "30.0 s", flags: [], note: "" },
+  { id: "ep_003", length: "29.3 s", flags: [], note: "" },
 ];
 const HELD = ["grasp", "move", "place"];
 
@@ -41,6 +41,7 @@ export function ProductShot() {
                     {held.length > 0 && <rect x={held[0][1] * 100} width={(held[held.length - 1][2] - held[0][1]) * 100} y="0" height="32" />}
                     <path d={`M${line}`} />
                   </svg>
+                  {row.note && <i className="track-note">{row.note}</i>}
                 </span>
                 <span role="cell" className="flags">{kept ? <em>none</em> : row.flags.map((flag) => <code key={flag}>{flag}</code>)}</span>
                 <span role="cell"><span className="verdict">{kept ? "Kept" : "Removed"}</span></span>
