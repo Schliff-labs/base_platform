@@ -8,7 +8,7 @@ export const Detail = ({ value, name }: { value: string; name: string }) => (val
 export function LegalPage({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <header className="wrap topbar"><Link href="/" className="logo"><Mark size={22} /><b>Schliff Labs</b></Link></header>
+      <header className="topbar"><div className="wrap"><Link href="/" className="logo"><Mark size={22} /><b>Schliff Labs</b></Link></div></header>
       <main className="wrap legal">{children}</main>
       <Footer />
     </>

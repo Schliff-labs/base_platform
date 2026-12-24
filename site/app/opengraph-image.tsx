@@ -7,16 +7,16 @@ export const contentType = "image/png";
 
 export default function Image() {
   return new ImageResponse(
-    <div style={{ width: "100%", height: "100%", background: "#0a0b0d", color: "#f2f2f0", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72 }}>
+    <div style={{ width: "100%", height: "100%", background: "#ffffff", color: "#15181a", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72 }}>
       <div style={{ display: "flex", alignItems: "center", fontSize: 36 }}>
-        <svg width="48" height="48" viewBox="0 0 18 18"><path d="M9 3 16.2 12.2 13.4 15H4.6L1.8 12.2Z" fill="none" stroke="#c7f35e" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        <svg width="48" height="48" viewBox="0 0 18 18"><path d="M9 3 16.2 12.2 13.4 15H4.6L1.8 12.2Z" fill="none" stroke="#15181a" strokeWidth="1.6" strokeLinejoin="round" /></svg>
         <span style={{ marginLeft: 16 }}>Schliff Labs</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", fontSize: 104, letterSpacing: -4, lineHeight: 1.05 }}>
         <span>The refinery for</span>
         <span>robot training data.</span>
       </div>
-      <span style={{ fontSize: 32, color: "#9fa2a9" }}>Inspected. Sorted. Labelled. Ready to train on.</span>
+      <span style={{ fontSize: 32, color: "#5a6166" }}>Inspected. Sorted. Labelled. Ready to train on.</span>
     </div>,
     size,
   );
