@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { Inspection } from "@/components/Inspection";
-import { Mark } from "@/components/Mark";
+import { Logo } from "@/components/Logo";
 import { RECEIPT } from "@/lib/receipt";
 
 // Set this once the platform is online behind sign-in. Until then there is nothing to sign in to.
@@ -11,71 +11,111 @@ const PLATFORM = process.env.NEXT_PUBLIC_PLATFORM_URL;
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const STEPS = [
-  ["Intake", "Raw teleoperation recordings come in as they are, with the consent of the people who made them on record."],
-  ["Inspect", "Every episode is measured for blur, lighting, idle time, jerky motion and failed grasps."],
-  ["Separate", "Episodes that fall short are flagged. A person reviews them and decides what stays."],
-  ["Finish", "Each step is labelled, from reach to release. The result is a versioned dataset that lists what was removed and why."],
+  ["Inspect", "Motion, gripper, timing and video are measured in every episode. Each problem gets a name."],
+  ["Separate", "Flagged episodes go to a person, who decides what stays. Every removal is listed with its reason."],
+  ["Finish", "Pick-and-place episodes are labelled from reach to release. You get the dataset back in LeRobot format."],
+  ["Prove", "One policy learns from the raw data, one from the refined data. Then both run on a real robot."],
 ];
-const REASONS = [
-  ["Ready to train on", "Delivered in LeRobot format. RLDS and custom formats are planned."],
-  ["Traceable", "Every dataset version points back to the raw recordings it came from."],
-  ["Clear rights", "No recording is exported until consent is confirmed."],
-  ["Skilled work", "We are building toward long, multi-step tasks recorded by tradespeople, who we want to share in the revenue."],
-];
+const FLAGS = ["idle", "no_grasp", "failed_grasp", "not_released", "regrasp", "jerky", "blurry"];
+const POLICIES = [
+  ["raw", "Raw data", "Every recording, as it came in"],
+  ["refined", "Refined by Schliff", "Flagged episodes removed after review"],
+  ["random", "Random removal", "The same number of episodes, removed at random"],
+] as const;
 
 export default function Landing() {
   return (
     <>
       <header className="topbar"><div className="wrap">
-        <Link href="/" className="logo"><Mark size={22} /><b>Schliff Labs</b></Link>
+        <Logo />
         <nav>
-          <a href="#process">Process</a><a href="#results">Results</a><a href="#labs">For labs</a>
+          <a href="#method">Method</a><a href="#receipt">Receipt</a><a href="#neutral">Why neutral</a>
           {PLATFORM && <a href={`${PLATFORM}/signin`}>Sign in</a>}
         </nav>
-        <Link className="button primary small" href="/request">Request a sample</Link>
+        <Link className="button primary small" href="/request">Request a data check</Link>
       </div></header>
       <main>
         <section className="wrap hero">
-          <h1>The refinery for robot training data.</h1>
+          <h1>Train only on <em>what works.</em></h1>
           <div>
-            <p>Schliff Labs takes in raw robot recordings, inspects every episode, separates out the poor ones and labels the rest. What comes out is ready to train on.</p>
-            <div className="row"><Link className="button primary" href="/request">Request a sample</Link><a className="button" href="#process">See the process</a></div>
+            <p>Schliff Labs checks robot demonstrations before you train on them: which to keep, which to drop, and why. Independent, because we don&apos;t sell data.</p>
+            <div className="row"><Link className="button primary" href="/request">Request a data check</Link><a className="button" href="#method">How it works</a></div>
           </div>
-        </section>
-        <div className="wrap"><Inspection /></div>
-
-        <section className="wrap how" id="process">
-          <div className="split">
-            <h2>From raw recording to finished dataset</h2>
-            <p className="lead">Crude oil is not fuel until it has been refined. Raw recordings are no different: they contain pauses, blurred frames and failed attempts that a model would learn from too.</p>
-          </div>
-          <ol>{STEPS.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>
-          <p className="name"><b>Feinschliff</b> is German for the final, precise finishing pass on a workpiece. It is where our name comes from.</p>
+          <Inspection />
         </section>
 
-        <section className="wrap proof" id="results">
+        <section className="wrap problem">
           <div>
+            <h2>More hours don&apos;t make better data.</h2>
+            <p>Teleoperation sessions hold pauses, slipped grasps and attempts that never finish. A policy learns those too, and it often only shows after a training run that didn&apos;t work.</p>
+          </div>
+          <ul>
+            <li>You record the demonstrations.</li>
+            <li>We separate what helps from what hurts.</li>
+            <li><em>The robot decides who was right.</em></li>
+          </ul>
+        </section>
+
+        <section className="wrap method" id="method">
+          <h2>From raw recording to a dataset you can trust.</h2>
+          <ol>
+            {STEPS.map(([title, text], i) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+                {i === 0 && <ul aria-label="Some of the problems we name">{FLAGS.map((flag) => <li key={flag}>{flag}</li>)}</ul>}
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="receipt" id="receipt">
+          <div className="wrap">
             <div>
-              <h2>Measured on a real robot</h2>
-              <p>{RECEIPT ? "One policy trained on raw data, one on refined data. Same task, same robot, same number of trials." : "We are preparing our first test: one policy trained on raw data, one on refined data. Same task, same robot, same number of trials."}</p>
+              <h2>Every claim ends on a robot.</h2>
+              <p>{RECEIPT ? "We trained" : "We will train"} the same policy three times, with the same task, robot and settings, and count the successes. The third run is the control: it shows whether our checks picked the right episodes, or whether any cut would have helped.</p>
             </div>
             <div>
               <dl>
-                <div><dt>Raw data</dt><dd>{RECEIPT ? `${RECEIPT.raw} / ${RECEIPT.trials}` : "pending"}</dd></div>
-                <div><dt>Refined data</dt><dd>{RECEIPT ? `${RECEIPT.refined} / ${RECEIPT.trials}` : "pending"}</dd></div>
+                {POLICIES.map(([key, name, text]) => (
+                  <div key={key} className={key}>
+                    <dt>{name}<small>{text}</small></dt>
+                    <dd>{RECEIPT ? `${RECEIPT[key]} / ${RECEIPT.trials}` : "to be tested"}</dd>
+                  </div>
+                ))}
               </dl>
-              <p>{RECEIPT ? `Successful trials. ${RECEIPT.policy}, task: ${RECEIPT.task}.` : "We will publish the result here, whatever it shows."}</p>
+              <p>{RECEIPT
+                ? `Successful trials. ${RECEIPT.policy}, task: ${RECEIPT.task}.`
+                : "No robot trials yet. We are preparing the first test: at least 50 trials per policy, from five marked start positions, on an SO-101 arm. The result goes here, whatever it shows."}</p>
             </div>
           </div>
         </section>
 
-        <section className="wrap labs" id="labs">
+        <section className="wrap neutral" id="neutral">
           <div>
-            <h2>For robotics labs</h2>
-            <p>Tell us which task your model struggles with and which format you train on. We will tell you what we can offer.</p>
-            <Link className="button primary" href="/request">Request a sample</Link>
+            <h2>We don&apos;t sell data. We judge it.</h2>
+            <p>A seller who checks their own data has a reason to like the answer. We own none of the datasets we check, so our verdict reads the same to the team that recorded the data and the team that buys it.</p>
           </div>
-          <ul>{REASONS.map(([title, text]) => <li key={title}><b>{title}</b><p>{text}</p></li>)}</ul>
+          <div>
+            <article>
+              <h3>Know before you train.</h3>
+              <p>For robotics teams. Send one to two hours of raw demonstrations. You get a verdict on every episode and a curated dataset. Where we can reproduce the task on our arm, we can test it on the robot too.</p>
+              <Link className="button primary" href="/request">Request a data check</Link>
+            </article>
+            <article>
+              <h3>Ship with proof.</h3>
+              <p>For data sellers. We are developing an independent check for delivered batches, so your buyers can see what was tested before they spend a training run on it. Help us shape it.</p>
+              <Link className="button" href="/request?for=seller">Talk to us</Link>
+            </article>
+          </div>
+        </section>
+
+        <section className="wrap closing">
+          <h2>Send us one hour of <em>raw data.</em></h2>
+          <div>
+            <p>The first checks are free while we work with our first partners.</p>
+            <Link className="button primary" href="/request">Request a data check</Link>
+          </div>
         </section>
       </main>
       <Footer />

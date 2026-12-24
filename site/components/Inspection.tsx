@@ -8,7 +8,7 @@ export function Inspection() {
     <figure className="inspection">
       <ol>{EPISODES.map((episode, i) => <Row key={i} episode={episode} number={i + 1} />)}</ol>
       <figcaption>
-        Four recordings from our own robot arm, picking up an object and placing it in a bowl. The line shows how far the gripper is open. <span className="key" /> marks where it holds the object.
+        Four recordings from our own SO-101 arm: pick up an object, put it in a bowl. The line shows how far the gripper is open. <span className="key" /> marks where it holds the object.
       </figcaption>
     </figure>
   );
@@ -32,7 +32,7 @@ function Row({ episode: { reason, grip, steps }, number }: { episode: Episode; n
           </div>
         )}
       </div>
-      <p><strong>{reason ? "Removed" : "Kept"}</strong>{reason ?? "Labelled step by step"}</p>
+      <p><strong>{reason ? "Removed" : "Kept"}</strong>{reason ?? "Clean, steps labelled"}</p>
     </li>
   );
 }

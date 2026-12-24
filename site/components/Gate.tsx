@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { Mark } from "@/components/Mark";
+import { Logo } from "@/components/Logo";
 
 /** Two-column page with the claim on the left and a form on the right. */
 export function Gate({ children }: { children: React.ReactNode }) {
   return (
     <div className="gate">
       <aside>
-        <Link href="/" className="logo"><Mark size={22} /><b>Schliff Labs</b></Link>
+        <Logo />
         <div>
-          <h1>Robot data, refined.</h1>
-          <p>Raw recordings are inspected, sorted and labelled until they are ready to train on.</p>
+          <h1>Train only on <em>what works.</em></h1>
+          <p>Independent checks for robot demonstrations. We don&apos;t sell data.</p>
         </div>
         <small className="row"><span>© 2026 Schliff Labs</span><Link href="/impressum">Impressum</Link><Link href="/privacy">Privacy</Link></small>
       </aside>
