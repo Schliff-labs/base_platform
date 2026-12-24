@@ -8,7 +8,10 @@ export const contentType = "image/png";
 export default function Image() {
   return new ImageResponse(
     <div style={{ width: "100%", height: "100%", background: "#f2f1ec", color: "#0d0e10", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72 }}>
-      <span style={{ fontSize: 40 }}>Schliff Labs</span>
+      <div style={{ display: "flex", alignItems: "center", fontSize: 40 }}>
+        <svg width="48" height="48" viewBox="0 0 18 18"><path d="M9 3 16.2 12.2 13.4 15H4.6L1.8 12.2Z" fill="none" stroke="#0d0e10" strokeWidth="1.5" strokeLinejoin="round" /></svg>
+        <span style={{ marginLeft: 16 }}>Schliff Labs</span>
+      </div>
       <div style={{ display: "flex", flexDirection: "column", fontSize: 128, letterSpacing: -3, lineHeight: 1 }}>
         <span>Train only on</span>
         <span>what works.</span>

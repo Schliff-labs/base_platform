@@ -11,7 +11,7 @@ const PLATFORM = process.env.NEXT_PUBLIC_PLATFORM_URL;
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const STEPS = [
-  ["Inspect", "Motion, gripper, timing and video are measured in every episode. Each problem gets a name."],
+  ["Inspect", "We read LeRobot v2.1 and v3.0. Motion, gripper, timing and video are measured in every episode, and each problem gets a name."],
   ["Separate", "Flagged episodes go to a person, who decides what stays. Every removal is listed with its reason."],
   ["Finish", "Pick-and-place episodes are labelled from reach to release. You get the dataset back in LeRobot format."],
   ["Prove", "One policy learns from the raw data, one from the refined data. Then both run on a real robot."],
@@ -113,7 +113,7 @@ export default function Landing() {
         <section className="wrap closing">
           <h2>Send us one hour of <em>raw data.</em></h2>
           <div>
-            <p>The first checks are free while we work with our first partners.</p>
+            <p>In LeRobot v2.1 or v3.0. The first checks are free while we work with our first partners.</p>
             <Link className="button primary" href="/request">Request a data check</Link>
           </div>
         </section>
