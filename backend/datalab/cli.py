@@ -1,4 +1,4 @@
-"""datalab ingest | run | keep-clean | export | eval-add | user-add | demo | serve"""
+"""datalab ingest | run | keep-clean | export | eval-add | audit-find | audit-run | audit-report | user-add | demo | serve"""
 
 from pathlib import Path
 from typing import Annotated
@@ -105,6 +105,54 @@ def check_demo(dataset: str):
         expected = planted.get(r["index"])
         ok = expected in r["flags"] if expected else not r["flags"]
         typer.echo(f"{'ok  ' if ok else 'MISS'} ep {r['index']:>3} planted={expected or '-':<14} flags={r['flags']}")
+
+
+@app.command()
+def audit_find(limit: int = 20, scan: int = 300):
+    """Find public SO-100/SO-101 LeRobot datasets on the Hub that the checks can judge. Needs the internet."""
+    from datalab import audit
+
+    found = audit.find(limit, scan, _progress)
+    typer.echo(f"{len(found['datasets'])} of {found['scanned']} scanned can be audited:")
+    for d in found["datasets"]:
+        typer.echo(f"  {d['repo']:<50} {d['episodes']:>5} episodes  {d['bytes'] / 1e9:5.2f} GB  {d['license'] or '-'}")
+    typer.echo(f"Saved to {audit.audit_dir() / 'candidates.json'}. Remove any you don't want, then run audit-run.")
+
+
+@app.command()
+def audit_run(
+    only: Annotated[list[str] | None, typer.Option(help="Audit just this repository (repeatable)")] = None,
+    keep_downloads: bool = False,
+):
+    """Download, import and check every candidate that has no result yet. Needs the internet."""
+    from datalab import audit
+
+    for r in audit.run(only=only, keep_downloads=keep_downloads, progress=_progress):
+        if r.get("status") == "done":
+            typer.echo(f"  {r['repo']:<50} {r['flagged']:>4}/{r['episodes']:<4} flagged  {dict(list(r['flags'].items())[:3])}")
+        else:
+            typer.echo(f"  {r['repo']:<50} FAILED {r.get('error')}")
+
+
+@app.command()
+def audit_local(path: Path, repo: str, revision: str = "local", license: str = ""):
+    """Audit a dataset that is already on disk, e.g. one downloaded before. Offline."""
+    from datalab import audit
+
+    entry = {"repo": repo, "revision": revision, "license": license or None}
+    result = audit.audit_one(entry, progress=_progress, source=path)
+    (audit.audit_dir("results") / f"{audit._slug(repo)}.json").write_text(__import__("json").dumps(result, indent=2))
+    typer.echo(f"{repo}: {result['flagged']}/{result['episodes']} flagged {result['flags']}")
+
+
+@app.command()
+def audit_report():
+    """Add up all audit results into audit/report.json and audit/report.md. Offline."""
+    from datalab import audit
+
+    r = audit.report()
+    typer.echo(f"{r['datasets_audited']} datasets, {r['episodes']} episodes, {r['flagged_share']:.0%} flagged.")
+    typer.echo(f"Written to {audit.audit_dir() / 'report.md'}")
 
 
 @app.command()
