@@ -9,7 +9,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
         <Logo />
         <div>
           <h1>Train only on <em>what works.</em></h1>
-          <p>Independent checks for robot demonstrations. We don&apos;t sell data.</p>
+          <p>Expert demonstrations and data checks for robot learning.</p>
         </div>
         <small className="row"><span>© 2026 Schliff Labs</span><Link href="/impressum">Impressum</Link><Link href="/privacy">Privacy</Link></small>
       </aside>

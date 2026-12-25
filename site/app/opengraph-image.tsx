@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 // The preview picture shown when someone shares a link to the site.
-export const alt = "Schliff Labs. The independent test lab for robot training data.";
+export const alt = "Schliff Labs. Expert demonstrations, refined for robot learning.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -13,10 +13,10 @@ export default function Image() {
         <span style={{ marginLeft: 16 }}>Schliff Labs</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", fontSize: 92, fontWeight: 600, letterSpacing: -4, lineHeight: 1.04 }}>
-        <div style={{ display: "flex" }}><span>The independent</span><span style={{ color: "#c6f35e", marginLeft: 24 }}>test lab</span></div>
-        <span>for robot training data.</span>
+        <span>Expert demonstrations,</span>
+        <div style={{ display: "flex" }}><span style={{ color: "#c6f35e" }}>refined</span><span style={{ marginLeft: 24 }}>for robot learning.</span></div>
       </div>
-      <span style={{ fontSize: 32, color: "#8b8e96" }}>We check robot demonstrations and prove the result on a real robot.</span>
+      <span style={{ fontSize: 32, color: "#8b8e96" }}>We record skilled workers and clean the robot data you already have.</span>
     </div>,
     size,
   );
