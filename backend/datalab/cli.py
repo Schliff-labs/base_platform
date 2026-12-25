@@ -56,9 +56,12 @@ def keep_clean(dataset: str):
 
 
 @app.command()
-def export(dataset: str):
+def export(
+    dataset: str,
+    no_faces: Annotated[bool, typer.Option(help="First-person video: you checked that no face is recognisable")] = False,
+):
     """Write the kept episodes as the next version."""
-    typer.echo(pipeline.export(_find(dataset).id, _progress))
+    typer.echo(pipeline.export(_find(dataset).id, _progress, no_faces))
 
 
 @app.command()

@@ -13,7 +13,7 @@ import pandas as pd
 from sqlalchemy import delete
 from sqlmodel import func, select
 
-from datalab import config
+from datalab import config, video_export
 from datalab.core.context import WORKERS, Context
 from datalab.core.convert import format_version, v21_to_v30
 from datalab.core.db import session
@@ -231,8 +231,11 @@ def apply_suggestions(dataset_id: int) -> dict:
 # ---------- export ----------
 
 
-def export(dataset_id: int, progress=_quiet) -> dict:
-    """Writes the kept episodes as the next version of the dataset, then loads it back to check it."""
+def export(dataset_id: int, progress=_quiet, no_faces: bool = False) -> dict:
+    """Writes the kept episodes as the next version of the dataset, then loads it back to check it.
+
+    First-person video also needs `no_faces`: a person's word that no kept video shows a recognisable face.
+    """
     with session() as db:
         dataset = db.get(Dataset, dataset_id)
         contributor = db.get(Contributor, dataset.contributor_id) if dataset.contributor_id else None
@@ -241,27 +244,45 @@ def export(dataset_id: int, progress=_quiet) -> dict:
         segments = list(db.exec(select(Segment).where(Segment.episode_id.in_(ids)).order_by(Segment.t_start)))
         qa = list(db.exec(select(QAResult).where(QAResult.episode_id.in_(ids))))
         version = db.exec(select(func.max(Dataset.version)).where(Dataset.name == dataset.name)).one() + 1
-    if dataset.source != "teleop":
-        raise DatasetError("Only robot recordings can be exported: egocentric video has no robot actions yet")
     if dataset.kind != "raw":
         raise DatasetError("Export from the raw version, so every curated version has the same parent")
     kept = [e for e in episodes if e.status == "kept" and e.consent]
     if not kept:
         raise DatasetError("No episode is marked as kept (with consent), so there is nothing to export")
+    robot = dataset.source == "teleop"
+    if not robot:
+        if unseen := video_export.not_watched(kept):
+            raise DatasetError(
+                f"Nobody has watched episode {', '.join(map(str, unseen))}. Faces are not detected automatically, "
+                "so open each one on the dataset page, watch it and choose Keep"
+            )
+        if not no_faces:
+            raise DatasetError("Confirm that no kept video shows a recognisable face, then export again")
 
     root = config.subdir("exports") / f"{dataset.name}_v{version}"
     if root.exists():  # left behind by an export that crashed before it was registered
         shutil.rmtree(root)
     try:
         progress(1, 4, f"Writing {len(kept)} episodes")
-        _write_kept(dataset, episodes, kept, root)
+        if robot:
+            _write_kept(dataset, episodes, kept, root)
+        else:
+            video_export.write(root, kept, segments, qa)
         progress(2, 4, "Attaching labels")
         new_index = {e.id: i for i, e in enumerate(kept)}
         removed = _removed(episodes, kept, qa)
         _write_labels(root, dataset, version, episodes, kept, new_index, segments, qa, contributor, removed)
         progress(3, 4, "Loading it back to check")
-        _verify(root, sum(e.n_frames for e in kept), len(kept))
-        result = _register_lerobot(root, dataset.name, version, "curated", dataset.id, True, "", _quiet, removed=removed)
+        if robot:
+            _verify(root, sum(e.n_frames for e in kept), len(kept))
+            result = _register_lerobot(
+                root, dataset.name, version, "curated", dataset.id, True, "", _quiet, removed=removed
+            )
+        else:
+            card = video_export.card(dataset, version, contributor, episodes, kept, segments, qa, removed)
+            (root / "README.md").write_text(card)
+            video_export.verify(root, kept)
+            result = _register_videos(root, dataset, version, kept, removed)
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
@@ -281,6 +302,22 @@ def export(dataset_id: int, progress=_quiet) -> dict:
                 db.add(type(row)(**values))
         db.commit()
     return result | {"version": version, "dropped": len(episodes) - len(kept)}
+
+
+def _register_videos(root: Path, parent: Dataset, version: int, kept: list[Episode], removed: dict) -> dict:
+    files = pd.read_parquet(root / "episodes.parquet")["file"]
+    with session() as db:
+        dataset = Dataset(
+            name=parent.name, version=version, kind="curated", parent_id=parent.id, source=parent.source,
+            task=parent.task, root=str(root), fps=parent.fps, removed=removed,
+        )  # fmt: skip
+        db.add(dataset)
+        db.flush()
+        for i, (e, file) in enumerate(zip(kept, files, strict=True)):
+            copied = e.model_dump(include={"source", "fps", "n_frames", "duration_s", "task", "consent", "checksum"})
+            db.add(Episode(dataset_id=dataset.id, index=i, uri=str(root / file), **copied))
+        db.commit()
+        return {"dataset_id": dataset.id, "episodes": len(kept)}
 
 
 def _write_kept(dataset: Dataset, episodes: list[Episode], kept: list[Episode], root: Path) -> None:
@@ -345,6 +382,8 @@ def _write_labels(root, dataset, version, episodes, kept, new_index, segments, q
             "hardware": dataset.hardware or None,
             "robot_type": dataset.robot_type,
         },
+        # Export refuses first-person video without this confirmation. Robot recordings aren't asked.
+        "faces": "a person watched every video and found none" if dataset.source == "egocentric" else "not checked",
         "removed": removed,
         "kept": [
             {"index": new_index[e.id], "parent_index": e.index, "checksum": e.checksum}

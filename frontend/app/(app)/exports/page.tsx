@@ -10,7 +10,7 @@ export default function ExportsPage() {
   const parent = (d: DatasetSummary) => data?.find((p) => p.id === d.parent_id);
   return (
     <>
-      <div className="head"><div><h1>Exports</h1><p>Curated LeRobot v3 datasets, ready for training.</p></div></div>
+      <div className="head"><div><h1>Exports</h1><p>Curated datasets: LeRobot v3 for robot recordings, video with labels and a dataset card for first-person recordings.</p></div></div>
       <ErrorNote>{error}</ErrorNote>
       <section className="card table">
         {exports.length ? (
@@ -23,11 +23,11 @@ export default function ExportsPage() {
                 <td className="num" style={{ whiteSpace: "nowrap" }}>{minutes(d.duration_s)}</td>
                 <td style={{ whiteSpace: "nowrap" }}>{new Date(d.created_at).toLocaleDateString("en-GB")}</td>
                 <td><code>{d.root}</code></td>
-                <td><Link className="button small" href={`/training?dataset=${d.id}`}>Train</Link></td>
+                <td>{d.source === "teleop" && <Link className="button small" href={`/training?dataset=${d.id}`}>Train</Link>}</td>
               </tr>
             ))}</tbody>
           </table></div>
-        ) : data && <p className="empty">No exports yet. Review a dataset, then choose Export to LeRobot.</p>}
+        ) : data && <p className="empty">No exports yet. Review a dataset, then choose Export.</p>}
       </section>
     </>
   );

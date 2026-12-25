@@ -470,11 +470,16 @@ def apply_suggestions(dataset_id: int):
     return pipeline.apply_suggestions(dataset_id)
 
 
+class ExportIn(BaseModel):
+    no_faces: bool = False  # first-person video: a person confirms no kept video shows a recognisable face
+
+
 @app.post("/api/datasets/{dataset_id}/export", status_code=202)
-def export(dataset_id: int) -> Job:
+def export(dataset_id: int, body: ExportIn | None = None) -> Job:
     with session() as db:
         _get(db, Dataset, dataset_id)
-    return jobs.submit("export", dataset_id, lambda p: pipeline.export(dataset_id, p))
+    no_faces = bool(body and body.no_faces)
+    return jobs.submit("export", dataset_id, lambda p: pipeline.export(dataset_id, p, no_faces))
 
 
 @app.get("/api/modules")
