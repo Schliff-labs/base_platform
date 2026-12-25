@@ -5,12 +5,16 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 const CHECK = {
-  tag: "", title: "Request a data check", intro: "The first checks are free. Tell us what you have and we will reply by email. Please don't send any data yet.",
+  tag: "", title: "Check my recordings", intro: "The first checks are free. Tell us what you have and we will reply by email. Please don't send any data yet.",
   company: "Company or lab", question: "Which robot and task, how much data, and in which format?", example: "SO-101, sorting screws into trays. About 2 hours, LeRobot v2.1.",
 };
 const FORMS: Record<string, typeof CHECK> = {
   access: { tag: "[Access] ", title: "Request access", intro: "Tell us who you are and what you want to use Schliff for.", company: "Company or lab", question: "What do you want to use it for?", example: "" },
-  seller: { tag: "[Seller] ", title: "Talk to us", intro: "We are developing an independent check for data that is sold. Tell us what your buyers ask for.", company: "Company", question: "What data do you deliver, and how do you show its quality today?", example: "" },
+  data: {
+    tag: "[Data] ", title: "Tell us what to record", intro: "We are preparing our first pilot datasets with skilled workers. Tell us which tasks and sensors you need, and we will reply by email.",
+    company: "Company or lab", question: "Which tasks, how many hours, and which sensors or labels do you need?",
+    example: "Cable routing and connector insertion at a workbench. 20 hours to start, head camera, 3D hand poses, step labels.",
+  },
 };
 
 export function RequestForm() {
