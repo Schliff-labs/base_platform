@@ -24,7 +24,7 @@ const FLAGS: [string, string][] = [
 // The gaps in robot data that each pilot dataset is built around.
 const GAPS: [string, string, string][] = [
   ["Failures and recoveries", "Demonstrations rarely show a slip, a part that binds or a second try.",
-    "Skilled workers recover all day. We keep those moments and label what went wrong and how it was fixed."],
+    "Skilled workers recover all day. We keep those moments, and the worker explains what went wrong and how they fixed it."],
   ["Long, multi-step tasks", "Most datasets are short pick-and-place clips.",
     "Trade work runs for minutes. Every recording is labelled by task, subtask and step, with timestamps."],
   ["Hands in 3D", "Video alone flattens the hands into two dimensions.",
@@ -57,7 +57,7 @@ export default function Landing() {
             <a className="announce" href="#gaps"><span>Pilot</span>Recording our first datasets with skilled workers <i aria-hidden>→</i></a>
             <h1>Expert demonstrations, <span className="hl">refined</span> for robot learning.</h1>
             <div className="hero-foot">
-              <p className="lede">We record skilled workers at real tasks, and we clean and label the robot data you already have. Every episode is checked, every step is labelled, and every removal comes with its reason.</p>
+              <p className="lede">We record how skilled workers do real tasks, and we clean and label the robot data you already have. Every episode is checked, every step is labelled, and every removal comes with its reason.</p>
               <div className="row"><Link className="button primary" href="/request?for=data">Tell us what to record</Link><Link className="button ghost" href="/request">Check my recordings</Link></div>
             </div>
             <ProductShot />
@@ -76,14 +76,14 @@ export default function Landing() {
           </header>
           <div className="offers big">
             <article>
-              <div className="offer-top"><span className="eyebrow">For labs and humanoid teams</span><span className="status">Pilot datasets in progress</span></div>
+              <div className="offer-top"><span className="eyebrow">For robotics and manufacturing AI</span><span className="status">Pilot datasets in progress</span></div>
               <h3>Expert data</h3>
-              <p>Skilled workers doing real tasks at the workbench and on the job, recorded from their point of view. Small, careful datasets, made to the tasks and sensors you need.</p>
+              <p>Skilled workers doing real tasks in workshops and factories, recorded from their point of view. Small, careful datasets that capture how an expert works and why, made to the tasks and sensors you need.</p>
               <ul className="ticks">
                 <li>Failures and recoveries kept and labelled</li>
                 <li>Task, subtask and step labels with timestamps</li>
-                <li>3D hand poses with a confidence per frame</li>
-                <li>Success criteria written by the expert</li>
+                <li>The expert explains each decision and correction</li>
+                <li>3D hand poses and expert-written success criteria</li>
               </ul>
               <Link className="button primary" href="/request?for=data">Tell us what to record</Link>
             </article>
@@ -113,7 +113,7 @@ export default function Landing() {
           <header className="section-head">
             <span className="eyebrow">Expert data</span>
             <h2>Built around what robot data is missing.</h2>
-            <p>More hours of the same short clips don&apos;t teach a robot to recover or to finish a long task. Each pilot dataset is built around four gaps.</p>
+            <p>More hours of the same short clips don&apos;t teach a robot to recover, to finish a long task, or why an expert does what they do. Each pilot dataset is built around four gaps.</p>
           </header>
           <ul className="principles">
             {GAPS.map(([title, gap, answer]) => <li key={title}><span className="seal" aria-hidden /><h3>{title}</h3><p className="gap">{gap}</p><p>{answer}</p></li>)}
@@ -140,7 +140,8 @@ export default function Landing() {
             <dl className="protocol">
               <div><dt>Consent</dt><dd>Everyone we record signs a consent form and is paid for their time</dd></div>
               <div><dt>Privacy</dt><dd>No faces, no sound, no locations. Device details are removed at upload</dd></div>
-              <div><dt>Format</dt><dd>Video with labels and hand poses, or LeRobot for robot recordings</dd></div>
+              <div><dt>Partners</dt><dd>Workshops and factories decide which of their tasks may be shared, and get the documented steps</dd></div>
+              <div><dt>Format</dt><dd>Video with labels, commentary and hand poses, or LeRobot for robot recordings</dd></div>
               <div><dt>Your recordings</dt><dd>Data you send us for a check is never sold or shared</dd></div>
             </dl>
           </div>
