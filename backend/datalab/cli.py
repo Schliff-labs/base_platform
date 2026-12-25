@@ -1,4 +1,4 @@
-"""datalab ingest | run | keep-clean | export | eval-add | user-add | demo | serve"""
+"""datalab ingest | run | keep-clean | export | eval-add | hands3d | user-add | demo | serve"""
 
 from pathlib import Path
 from typing import Annotated
@@ -105,6 +105,31 @@ def check_demo(dataset: str):
         expected = planted.get(r["index"])
         ok = expected in r["flags"] if expected else not r["flags"]
         typer.echo(f"{'ok  ' if ok else 'MISS'} ep {r['index']:>3} planted={expected or '-':<14} flags={r['flags']}")
+
+
+@app.command()
+def hands3d(
+    folder: Path,
+    ruler_cm: Annotated[float, typer.Option(help="True distance between the two marks you touched")] = 0,
+):
+    """Find 3D hands in an iPhone recording (Stray Scanner folder). Needs `--extra hands`."""
+    from datalab import hands3d as h
+
+    r = h.process(folder, progress=_progress)
+    typer.echo(f"Hand in view: {r['hand_in_view']:.0%} of {r['frames']} frames")
+    typer.echo(f"Finger points with a measured distance: {r['points_measured']:.0%}")
+    if ruler_cm:
+        m = h.ruler(r["holds"])
+        if not m:
+            typer.echo("Found no two marks. Hold one index finger still on each mark for 2 seconds.")
+        else:
+            off = m["cm"] - ruler_cm
+            verdict = "Good enough" if abs(off) <= 1 else "Usable for a demo, not for a robot" if abs(off) <= 2 else "Too far off"
+            typer.echo(
+                f"Marks: measured {m['cm']:.1f} cm, true {ruler_cm:g} cm, off by {off:+.1f} cm. {verdict}. "
+                f"(held at {m['first'][0]:.1f} s and {m['second'][0]:.1f} s)"
+            )
+    typer.echo(f"Video and data: {r['folder']}")
 
 
 @app.command()

@@ -2,6 +2,7 @@
 
 import threading
 import urllib.request
+from pathlib import Path
 
 from datalab.config import subdir
 from datalab.core.registry import Check, ModuleResult, register
@@ -11,6 +12,15 @@ MODEL_URL = (
     "hand_landmarker/float16/1/hand_landmarker.task"
 )
 MIN_SHARE = 0.5
+
+
+def model_path() -> Path:
+    path = subdir("models") / "hand_landmarker.task"
+    if not path.exists():
+        tmp = path.with_suffix(".part")
+        urllib.request.urlretrieve(MODEL_URL, tmp)
+        tmp.rename(path)
+    return path
 
 
 @register
@@ -28,13 +38,8 @@ class QaHands:
     def _load(self):
         from mediapipe.tasks.python import BaseOptions, vision
 
-        path = subdir("models") / "hand_landmarker.task"
-        if not path.exists():
-            tmp = path.with_suffix(".part")
-            urllib.request.urlretrieve(MODEL_URL, tmp)
-            tmp.rename(path)
         options = vision.HandLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=str(path)), num_hands=2
+            base_options=BaseOptions(model_asset_path=str(model_path())), num_hands=2
         )
         return vision.HandLandmarker.create_from_options(options)
 

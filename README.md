@@ -98,6 +98,21 @@ uv run datalab export my_task
 uv run datalab eval-add my_task@2 <successes> <trials> <train steps>
 ```
 
+## 3D hands from an iPhone Pro
+
+Records where each finger was, in centimetres. Needs an iPhone Pro with LiDAR and the free app
+[Stray Scanner](https://github.com/strayrobots/scanner), which keeps recordings on the phone.
+
+Check the accuracy first. Mark two points 20 cm apart, hold one index finger still on each for 2 seconds, then:
+
+```bash
+cd backend
+uv run --extra hands datalab hands3d ~/path/to/recording --ruler-cm 20
+```
+
+It prints the measured distance and writes `hands.mp4` and `hands.parquet` to `data/hands3d/`. A finger point whose
+distance the LiDAR couldn't measure is left empty. This is not part of the dataset import yet.
+
 ## Quality checks
 
 | Module | Flags |
