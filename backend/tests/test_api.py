@@ -32,8 +32,6 @@ def test_upload_and_check_egocentric_video(client, wait, tmp_path):
     assert ds["source"] == "egocentric" and ds["episodes"] == 1
     broken = client.post("/api/datasets/upload", files=[("files", ("a.mp4", b"not a video"))], data={"name": "bad"})
     assert broken.status_code == 400 and "a.mp4" in broken.json()["detail"]
-    job = wait(client.post(f"/api/datasets/{ds['id']}/export"))
-    assert job["status"] == "failed" and "no robot actions" in job["error"]
 
 
 @pytest.mark.parametrize("suffix", ["mov", "mp4", "mkv"])

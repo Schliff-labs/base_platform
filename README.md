@@ -48,7 +48,6 @@ SITE_DATABASE_URL=postgres://... make dev
 ```
 
 Without a database, the local site hands requests to the local platform. Requests are deleted after 12 months.
-The result on the landing page comes from `site/lib/receipt.ts` and says "pending" until you enter real trials.
 
 ## Recording with an SO-101
 
@@ -98,6 +97,17 @@ uv run datalab export my_task
 uv run datalab eval-add my_task@2 <successes> <trials> <train steps>
 ```
 
+## First-person video
+
+Add videos under **Datasets**, choose **Egocentric video**, then run the pipeline. Watch every video, keep or reject it,
+and choose **Export dataset**. You get a folder with the videos, `episodes.parquet`, step labels, the manifest and a
+dataset card (`README.md`) that holds only what was measured or recorded. It is not a LeRobot dataset, because a
+person's video has no robot states or actions.
+
+```bash
+uv run datalab export my_task --no-faces     # only after you checked every kept video
+```
+
 ## Quality checks
 
 | Module | Flags |
@@ -143,6 +153,7 @@ class MyCheck:
 
 - The test bench card only checks whether two USB serial devices are plugged in. It doesn't talk to the arms.
 - Uploaded videos are stored without sound, location, dates or device details. Your original file is not changed, and faces are not blurred.
-- Egocentric video can be added and checked, but not labelled automatically or exported: it has no robot actions.
+- Egocentric video is not labelled automatically, and step names are limited to reach, grasp, move, place and release.
+- Faces are not detected. Exporting egocentric video needs a person to have watched and kept every video, and to confirm that no face is recognisable.
 - Step labels are written to `meta/datalab/segments.parquet` in the export. ACT ignores them.
 - Restarting the backend stops a running training.

@@ -65,6 +65,12 @@ export default function DatasetPage() {
   const ready = d.modules.every((m) => m.done);
   const exported = d.versions.length > 1;
 
+  function exportKept() {
+    // No check finds faces, so first-person video only leaves with a person's word for it.
+    if (!robot && !window.confirm("Have you watched every kept video, and is no recognisable face in any of them? This is written into the dataset.")) return;
+    void start("/export", robot ? undefined : { no_faces: true }, (j) => router.push(`/datasets/${j.result.dataset_id}`));
+  }
+
   return (
     <>
       <p className="crumbs"><Link href="/datasets">Datasets</Link> / {d.name}</p>
@@ -80,10 +86,10 @@ export default function DatasetPage() {
           {raw ? (
             <>
               <button disabled={busy} onClick={() => start("/run", { stage: "all" })}>Run pipeline</button>
-              {robot && <button className="primary" disabled={busy || !d.status.kept} title={d.status.kept ? undefined : "Keep at least one episode first"}
-                onClick={() => start("/export", undefined, (j) => router.push(`/datasets/${j.result.dataset_id}`))}>Export to LeRobot</button>}
+              <button className="primary" disabled={busy || !d.status.kept} title={d.status.kept ? undefined : "Keep at least one episode first"}
+                onClick={exportKept}>{robot ? "Export to LeRobot" : "Export dataset"}</button>
             </>
-          ) : <Link className="button primary" href={`/training?dataset=${d.id}`}>Train on this version</Link>}
+          ) : robot && <Link className="button primary" href={`/training?dataset=${d.id}`}>Train on this version</Link>}
         </div>
       </div>
       <ErrorNote>{error || ds.error || eps.error}</ErrorNote>
@@ -117,7 +123,7 @@ export default function DatasetPage() {
                 {d.status.new ? <>{ready && <i className="dot on" />}Review · {d.status.new} left</> : "✓ Review"}
               </Link>
             </li>
-            {robot && <li><Link className={`chip ${exported ? "done" : job?.kind === "export" ? "now" : ""}`} href="/exports">{exported && "✓ "}Export</Link></li>}
+            <li><Link className={`chip ${exported ? "done" : job?.kind === "export" ? "now" : ""}`} href="/exports">{exported && "✓ "}Export</Link></li>
           </ol>
           <Link href="/pipelines#add">+ Add module</Link>
           {job && <Meter tone="lime" value={job.total ? job.progress / job.total : 0} label={human(job.message || "Waiting")} />}
