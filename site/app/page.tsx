@@ -54,7 +54,7 @@ export default function Landing() {
       <main>
         <section className="hero">
           <div className="wrap">
-            <a className="announce" href="#gaps"><span>Pilot</span>Recording our first datasets with skilled workers <i aria-hidden>→</i></a>
+            <Link className="announce" href="/request?for=data"><span>Pilot</span>Tell us which tasks our first expert datasets should cover <i aria-hidden>→</i></Link>
             <h1>Expert demonstrations, <span className="hl">refined</span> for robot learning.</h1>
             <div className="hero-foot">
               <p className="lede">We record how skilled workers do real tasks, and we clean and label the robot data you already have. Every episode is checked, every step is labelled, and every removal comes with its reason.</p>
@@ -139,10 +139,10 @@ export default function Landing() {
             </div>
             <dl className="protocol">
               <div><dt>Consent</dt><dd>Everyone we record signs a consent form and is paid for their time</dd></div>
-              <div><dt>Privacy</dt><dd>No faces, no sound, no locations. Device details are removed at upload</dd></div>
-              <div><dt>Partners</dt><dd>Workshops and factories decide which of their tasks may be shared, and get the documented steps</dd></div>
+              <div><dt>Privacy</dt><dd>No faces, no sound in the video, no locations. Device details are removed at upload</dd></div>
+              <div><dt>Partners</dt><dd>Workshops and factories decide which of their tasks may be shared. Their own processes stay theirs</dd></div>
               <div><dt>Format</dt><dd>Video with labels, commentary and hand poses, or LeRobot for robot recordings</dd></div>
-              <div><dt>Your recordings</dt><dd>Data you send us for a check is never sold or shared</dd></div>
+              <div><dt>Your recordings</dt><dd>Data you send us for a check is never sold, shared or used for training without your written permission</dd></div>
             </dl>
           </div>
         </section>

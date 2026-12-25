@@ -11,7 +11,7 @@ const CHECK = {
 const FORMS: Record<string, typeof CHECK> = {
   access: { tag: "[Access] ", title: "Request access", intro: "Tell us who you are and what you want to use Schliff for.", company: "Company or lab", question: "What do you want to use it for?", example: "" },
   data: {
-    tag: "[Data] ", title: "Tell us what to record", intro: "We are recording our first pilot datasets with skilled workers. Tell us which tasks and sensors you need, and we will reply by email.",
+    tag: "[Data] ", title: "Tell us what to record", intro: "We are preparing our first pilot datasets with skilled workers. Tell us which tasks and sensors you need, and we will reply by email.",
     company: "Company or lab", question: "Which tasks, how many hours, and which sensors or labels do you need?",
     example: "Cable routing and connector insertion at a workbench. 20 hours to start, head camera, 3D hand poses, step labels.",
   },
