@@ -128,6 +128,21 @@ A failed grasp is read from the gripper: a held object stops the jaws before the
 - **Every dataset** can carry a customer code and what that customer lets us keep. The default is nothing. The platform records this choice; it does not enforce it.
 - **Every export** lists in `meta/datalab/manifest.json` which flaws were removed and which check versions found them.
 
+## 3D hands from an iPhone Pro
+
+Records where each finger was, in centimetres. Needs an iPhone Pro with LiDAR and the free app
+[Stray Scanner](https://github.com/strayrobots/scanner), which keeps recordings on the phone.
+
+Check the accuracy first. Mark two points 20 cm apart, hold one index finger still on each for 2 seconds, then:
+
+```bash
+cd backend
+uv run --extra hands datalab hands3d ~/path/to/recording --ruler-cm 20
+```
+
+It prints the measured distance and writes `hands.mp4` and `hands.parquet` to `data/hands3d/`. A finger point whose
+distance the LiDAR couldn't measure is left empty. This is not part of the dataset import yet.
+
 ## Add a module
 
 Put a file in `backend/datalab/modules/`. It is picked up by the CLI, API and UI after a restart.
