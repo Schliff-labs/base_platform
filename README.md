@@ -108,6 +108,43 @@ person's video has no robot states or actions.
 uv run datalab export my_task --no-faces     # only after you checked every kept video
 ```
 
+## Learn a push from phone videos
+
+Shows the whole way from a phone video to a robot, on a task small enough for a laptop: a hand pushes an object onto a
+mark, and an SO-101 follower does it afterwards. No leader arm and no teleoperation.
+
+**Table.** Four equal playing cards of 5.9 × 9.1 cm as corners (they give the scale; for another size change `CARD_CM` in
+`push/track.py`), a yellow note as the goal, and a white round object. Tested on a wooden table with blue cards.
+
+**Videos.** Film from above, one push per video, starting from different places. Pinch your fingers and push the
+**edge** of the object. Keep at least three cards fully in the first picture. The phone may move a little.
+
+1. Upload the videos together under **Datasets**, as **Egocentric video**.
+2. On the dataset page choose **Find the paths**, then watch each checked video. Reject the ones that don't fit.
+3. Choose **Train on … videos**. The result shows how the policy does on a virtual table.
+4. Let the arm try. The training page shows the commands with the right run number:
+
+```bash
+cd backend
+uv run --extra robot lerobot-find-port                # the USB port of the arm
+uv run --extra robot lerobot-find-cameras opencv      # the number of the camera above the table
+uv run --extra robot datalab push-setup --port <FOLLOWER_PORT> --camera 0
+uv run --extra robot datalab push-robot <run> --port <FOLLOWER_PORT> --camera 0 --times 10
+```
+
+`push-setup` numbers five points in a picture. You touch each with the closed gripper, moving the arm by hand. It then
+knows where the arm stands and says which places it can't reach. Fix the camera above the table and leave it, the arm and
+the cards where they are. If one of them moves, do the set-up again.
+
+**Safety.** The finger moves at 10 cm per second at most and pushes at 5. The arm lifts and stops when the object is lost,
+when it would leave its reach, and on Ctrl+C. Keep a hand near the power plug for the first tries.
+
+**What is learned and what isn't.** Direction and speed of the push come from the videos. Two rules are written by hand:
+going behind the object before the push, and staying behind it, because a robot pushes with one finger and it slips off.
+The virtual table is much easier than a real one, so its result says that the policy learned to steer, nothing more.
+
+The code is in `backend/datalab/push/`. **It has not been run on a real arm yet**, only on a simulated one.
+
 ## Quality checks
 
 | Module | Flags |

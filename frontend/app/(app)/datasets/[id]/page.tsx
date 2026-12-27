@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { EpisodeBrowser } from "@/components/EpisodeBrowser";
+import { Pushes } from "@/components/Pushes";
 import { RecordedBy } from "@/components/RecordedBy";
 import { RecordingDetails } from "@/components/RecordingDetails";
 import { ErrorNote, Meter } from "@/components/ui";
@@ -126,10 +127,11 @@ export default function DatasetPage() {
             <li><Link className={`chip ${exported ? "done" : job?.kind === "export" ? "now" : ""}`} href="/exports">{exported && "✓ "}Export</Link></li>
           </ol>
           <Link href="/pipelines#add">+ Add module</Link>
-          {job && <Meter tone="lime" value={job.total ? job.progress / job.total : 0} label={human(job.message || "Waiting")} />}
+          {job && job.kind !== "pushes" && <Meter tone="lime" value={job.total ? job.progress / job.total : 0} label={human(job.message || "Waiting")} />}
         </section>
       )}
 
+      {raw && !robot && <Pushes datasetId={d.id} job={job} onTrack={() => start("/pushes")} />}
       {eps.data && <EpisodeBrowser rows={eps.data} reload={reload} empty="This dataset has no episodes." />}
       {raw && <RecordingDetails d={d} onSaved={ds.reload} />}
       {raw && d.source === "teleop" && <RecordedBy datasetId={d.id} />}

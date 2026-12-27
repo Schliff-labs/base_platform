@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { LineChart } from "@/components/LineChart";
+import { PushMap } from "@/components/PushMap";
 import { ErrorNote, Meter } from "@/components/ui";
-import { api, useApi, type DatasetSummary, type TrainRun, type TrainRunDetail } from "@/lib/api";
+import { api, useApi, type DatasetSummary, type TrainRun, type TrainRunDetail, type VirtualTest } from "@/lib/api";
 
 const TONE: Record<string, string> = { done: "lime", failed: "fail", running: "", stopped: "muted", interrupted: "muted" };
 const RunStatus = ({ status }: { status: string }) => <span className={TONE[status]}>{status[0].toUpperCase() + status.slice(1)}</span>;
@@ -14,7 +15,9 @@ function StartForm({ onStarted }: { onStarted: (id: number) => void }) {
   const preset = useSearchParams().get("dataset") ?? "";
   const { data } = useApi<DatasetSummary[]>("/datasets");
   const [error, setError] = useState("");
-  const options = data?.filter((d) => d.source === "teleop") ?? [];
+  const [picked, setPicked] = useState(preset);
+  const options = data?.filter((d) => d.source === "teleop" || d.pushes) ?? [];
+  const push = !!options.find((d) => String(d.id) === picked)?.pushes;
   async function submit(form: FormData) {
     setError("");
     try {
@@ -29,24 +32,43 @@ function StartForm({ onStarted }: { onStarted: (id: number) => void }) {
   }
   return (
     <div className="card">
-      <h2>Train an ACT policy</h2>
+      <h2>{push ? "Train a push policy" : "Train an ACT policy"}</h2>
       <form onSubmit={(e) => { e.preventDefault(); void submit(new FormData(e.currentTarget)); }}>
         <label>Dataset version
-          <select name="dataset" key={options.length} defaultValue={preset} required>
+          <select name="dataset" value={options.length ? picked : ""} onChange={(e) => setPicked(e.target.value)} required>
             <option value="" disabled>Choose one</option>
             {options.map((d) => <option key={d.id} value={d.id}>{d.name} v{d.version} ({d.kind}, {d.episodes} episodes)</option>)}
           </select>
         </label>
-        <div className="fields">
-          <label>Steps<input name="steps" type="number" min={1} defaultValue={50000} required /></label>
-          <label>Batch<input name="batch" type="number" min={1} max={256} defaultValue={8} required /></label>
+        <div className="fields" key={String(push)}>
+          <label>Steps<input name="steps" type="number" min={1} defaultValue={push ? 3000 : 50000} required /></label>
+          <label>Batch<input name="batch" type="number" min={1} max={256} defaultValue={push ? 256 : 8} required /></label>
           <label>Seed<input name="seed" type="number" defaultValue={1000} required /></label>
         </div>
-        <small>For a fair comparison, train the raw and the curated version with the same steps, batch and seed. 2,000 steps is enough to see that a dataset trains.</small>
+        <small>{push
+          ? "Learns from the paths found in your videos. Takes less than a minute on a laptop."
+          : "For a fair comparison, train the raw and the curated version with the same steps, batch and seed. 2,000 steps is enough to see that a dataset trains."}</small>
         <button className="primary">Start training</button>
         <ErrorNote>{error}</ErrorNote>
       </form>
     </div>
+  );
+}
+
+function VirtualTable({ t }: { t: VirtualTest }) {
+  return (
+    <section>
+      <h3>Test on a virtual table</h3>
+      <div className="pushes">
+        <PushMap label="Paths of 40 virtual pushes" cards={t.cards} note={t.note}
+          paths={t.paths.map((p, i) => ({ name: `Trial ${i + 1}: ${p.on_note ? "on the note" : "missed"}`, points: p.points, color: p.on_note ? "var(--lime)" : "var(--red)" }))} />
+        <div>
+          <p className="figure num">{t.on_note} of {t.trials}<small> ended on the note</small></p>
+          <p className="muted">{t.untrained_on_note} of {t.trials} without training. The middle result was {t.median_cm.toFixed(1)} cm from the centre. The map shows the first {t.paths.length}: lime ended on the note, red missed.</p>
+          <p className="muted" style={{ marginTop: 10 }}>This is much easier than a real table. It shows that the policy learned to steer, not that the robot will succeed.</p>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -63,12 +85,13 @@ function RunDetail({ id }: { id: number }) {
       <Meter tone="lime" value={r.step / r.steps} label="Training progress" />
       <p className="muted num" style={{ margin: "8px 0 14px" }}>Step {r.step.toLocaleString("en")} of {r.steps.toLocaleString("en")} · batch {r.batch_size} · seed {r.seed} · {r.device}</p>
       <ErrorNote>{problem || error || (r.status === "failed" && r.error)}</ErrorNote>
+      {r.virtual_test && <VirtualTable t={r.virtual_test} />}
       <h3>Training loss (log scale)</h3>
       <LineChart label="Training loss by step" x={r.curve.map((p) => p.step)} series={[{ name: "loss", values: r.curve.map((p) => p.loss), color: "var(--lime)" }]} log height={220} />
       <small>Falling loss shows the data trains. It does not show the robot succeeds: only trials do.</small>
       {r.rollout_command && (
         <section>
-          <h3>Next: 50 trials on the robot, from your LeRobot environment</h3>
+          <h3>{r.policy === "push" ? "Next: let the robot push. Run this in the backend folder" : "Next: 50 trials on the robot, from your LeRobot environment"}</h3>
           <pre>{r.rollout_command}</pre>
           <p style={{ marginTop: 10 }}><Link className="button" href={`/evals?run=${r.id}`}>Enter the result</Link></p>
         </section>
@@ -102,7 +125,7 @@ function Training() {
               {data.map((r) => (
                 <tr key={r.id} className="link" aria-selected={r.id === shown} tabIndex={0} onKeyDown={(k) => { if (k.key === "Enter") setPicked(r.id); }} onClick={() => setPicked(r.id)}>
                   <td className="mono">{r.id}</td>
-                  <td style={{ overflowWrap: "anywhere" }}>{r.dataset.name} v{r.dataset.version}<br /><small className="num">{r.steps.toLocaleString("en")} steps</small></td>
+                  <td style={{ overflowWrap: "anywhere" }}>{r.dataset.name} v{r.dataset.version}{r.policy === "push" && " · push"}<br /><small className="num">{r.steps.toLocaleString("en")} steps</small></td>
                   <td><RunStatus status={r.status} /></td>
                 </tr>
               ))}

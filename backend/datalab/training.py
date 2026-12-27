@@ -1,10 +1,15 @@
-"""Runs `lerobot-train` as a child process, one at a time, and reads its log."""
+"""Runs training as a child process, one at a time, and reads its log.
 
+Robot recordings train an ACT policy with `lerobot-train`. Phone videos of a push train a small push policy.
+"""
+
+import json
 import math
 import re
 import shlex
 import signal
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -14,6 +19,7 @@ from datalab import config
 from datalab.core.db import session
 from datalab.core.lerobot_io import DatasetError
 from datalab.core.models import Dataset, TrainRun, now
+from datalab.push import store
 
 _lock = threading.Lock()
 _procs: dict[int, subprocess.Popen] = {}
@@ -21,6 +27,11 @@ _stopped: set[int] = set()
 
 
 def command(run: TrainRun, dataset: Dataset) -> list[str]:
+    if run.policy == "push":
+        return [
+            sys.executable, "-m", "datalab.push.learn", run.output_dir, f"--steps={run.steps}", f"--batch={run.batch_size}",
+            f"--seed={run.seed}", f"--device={run.device}", f"--log-every={run.log_freq}",
+        ]  # fmt: skip
     return [
         str(config.BIN_DIR / "lerobot-train"),
         f"--dataset.repo_id=local/{Path(dataset.root).name}",
@@ -49,15 +60,18 @@ def start(dataset_id: int, steps: int, batch_size: int = 8, seed: int = 1000, de
         if _procs:
             raise DatasetError("A training run is already in progress. Two at once would slow both down.")
         dataset = db.get(Dataset, dataset_id)
-        if dataset.source != "teleop":
-            raise DatasetError("Only robot recordings can be used to train a policy")
+        push = dataset.source == "egocentric"
+        if push and device == "mps" and sys.platform != "darwin":
+            device = "cpu"
         run = TrainRun(
-            dataset_id=dataset_id, steps=steps, batch_size=batch_size, seed=seed, device=device,
+            dataset_id=dataset_id, policy="push" if push else "act", steps=steps, batch_size=batch_size, seed=seed, device=device,
             log_freq=max(1, min(100, steps // 50)),
         )  # fmt: skip
         db.add(run)
         db.flush()
         run.output_dir = str(config.subdir("train") / f"run_{run.id}_{dataset.name}_v{dataset.version}")
+        if push:
+            store.for_training(dataset, Path(run.output_dir))
         cmd = command(run, dataset)
         with log_path(run.id).open("w") as log:
             log.write(shlex.join(cmd) + "\n")
@@ -125,8 +139,14 @@ def loss_curve(run: TrainRun) -> list[dict]:
 
 
 def checkpoint(run: TrainRun) -> str | None:
-    path = Path(run.output_dir) / "checkpoints/last/pretrained_model"
+    path = Path(run.output_dir) / ("push_policy.pt" if run.policy == "push" else "checkpoints/last/pretrained_model")
     return str(path) if path.exists() else None
+
+
+def virtual_test(run: TrainRun) -> dict | None:
+    """How a push policy did on the virtual table."""
+    path = Path(run.output_dir) / "result.json"
+    return json.loads(path.read_text()) if run.policy == "push" and path.exists() else None
 
 
 def rollout_command(run: TrainRun, dataset: Dataset, trials: int = 50) -> str | None:
@@ -134,6 +154,12 @@ def rollout_command(run: TrainRun, dataset: Dataset, trials: int = 50) -> str | 
     path = checkpoint(run)
     if not path:
         return None
+    if run.policy == "push":
+        return (
+            "# once, and again whenever the arm, the cards or the camera moved\n"
+            "uv run --extra robot datalab push-setup --port <FOLLOWER_PORT> --camera 0\n"
+            f"uv run --extra robot datalab push-robot {run.id} --port <FOLLOWER_PORT> --camera 0 --times 10"
+        )
     return " \\\n  ".join(
         [
             "lerobot-rollout",

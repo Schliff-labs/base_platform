@@ -40,6 +40,7 @@ from datalab.core.models import (
 )
 from datalab.core.registry import modules
 from datalab.core.video import VideoError, browser_preview
+from datalab.push import store
 
 log = logging.getLogger(__name__)
 
@@ -242,6 +243,7 @@ def _summary(db: Session, d: Dataset) -> dict:
         "flagged": sum(bool(r["flags"]) for r in rows),
         "labelled": sum(bool(r["segments"]) for r in rows),
         "flags": flags,
+        "pushes": (store.folder(d) / "pushes.json").exists(),
     }
 
 
@@ -482,6 +484,33 @@ def export(dataset_id: int, body: ExportIn | None = None) -> Job:
     return jobs.submit("export", dataset_id, lambda p: pipeline.export(dataset_id, p, no_faces))
 
 
+# ---------- pushes ----------
+
+
+@app.post("/api/datasets/{dataset_id}/pushes", status_code=202)
+def track_pushes(dataset_id: int) -> Job:
+    with session() as db:
+        d = _get(db, Dataset, dataset_id)
+    if d.source != "egocentric" or d.kind != "raw":
+        raise HTTPException(409, "Only uploaded videos can be tracked, in their raw version")
+    return jobs.submit("pushes", dataset_id, lambda p: store.track(dataset_id, p))
+
+
+@app.get("/api/datasets/{dataset_id}/pushes")
+def get_pushes(dataset_id: int) -> dict | None:
+    with session() as db:
+        return store.load(_get(db, Dataset, dataset_id))
+
+
+@app.get("/api/datasets/{dataset_id}/pushes/{index}/video")
+def push_video(dataset_id: int, index: int):
+    with session() as db:
+        path = store.folder(_get(db, Dataset, dataset_id)) / f"checked_{index}.mp4"
+    if not path.exists():
+        raise HTTPException(404, f"Video {index} was not tracked")
+    return FileResponse(path, media_type="video/mp4")
+
+
 @app.get("/api/modules")
 def list_modules():
     return [
@@ -668,6 +697,7 @@ def get_train_run(run_id: int):
             "curve": training.loss_curve(run),
             "log": [line for line in log if line.strip() and not line.startswith("Training:")][-60:],
             "checkpoint": training.checkpoint(run),
+            "virtual_test": training.virtual_test(run),
             "rollout_command": training.rollout_command(run, db.get(Dataset, run.dataset_id)),
         }
 
