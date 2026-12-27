@@ -16,6 +16,8 @@ dependencies = [
 [project.optional-dependencies]
 # Hand detection for egocentric video.
 hands = ["mediapipe>=0.10.30"]
+# Motor driver for running a push policy on an SO-101.
+robot = ["lerobot[feetech]==0.7.1"]
 
 [project.scripts]
 datalab = "datalab.cli:main"

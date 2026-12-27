@@ -97,7 +97,8 @@ function Evals() {
     setError("");
     try {
       await api("/evals", "POST", {
-        dataset_id: dataset, train_run_id: from?.dataset_id === dataset ? from.id : null, train_steps: Number(f.get("steps")),
+        dataset_id: dataset, policy: datasets.data?.find((d) => d.id === dataset)?.pushes ? "push" : "act",
+        train_run_id: from?.dataset_id === dataset ? from.id : null, train_steps: Number(f.get("steps")),
         trials: each.length || Number(f.get("trials")), successes: each.length ? each.filter((t) => t.success).length : Number(f.get("successes")),
         notes: f.get("notes"), each,
       });
@@ -140,7 +141,7 @@ function Evals() {
           <label>Trained on
             <select name="dataset" defaultValue={from?.dataset_id ?? ""} required>
               <option value="" disabled>Choose one</option>
-              {datasets.data?.filter((d) => d.source === "teleop").map((d) => <option key={d.id} value={d.id}>{d.name} v{d.version} ({d.kind})</option>)}
+              {datasets.data?.filter((d) => d.source === "teleop" || d.pushes).map((d) => <option key={d.id} value={d.id}>{d.name} v{d.version} ({d.kind})</option>)}
             </select>
           </label>
           <label>Training steps<input name="steps" type="number" min={1} defaultValue={from?.steps ?? 50000} required /></label>

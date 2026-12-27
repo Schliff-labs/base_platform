@@ -111,6 +111,10 @@ button.chip:hover:not(:disabled), a.chip:hover { background: var(--raised); }
 button.chip:disabled { opacity: 1; }
 .pipe .meter { flex-basis: 100%; }
 
+.pushmap { width: 100%; height: auto; display: block; background: var(--page); border: 1px solid var(--line); border-radius: 12px; }
+.pushes { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .pushes { grid-template-columns: minmax(0, 1fr); } .pushes .pushmap { max-width: 340px; } }
+
 /* tables */
 .table { padding: 0; overflow: hidden; }
 .table header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; }

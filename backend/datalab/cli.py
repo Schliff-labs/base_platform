@@ -1,4 +1,4 @@
-"""datalab ingest | run | keep-clean | export | eval-add | hands3d | user-add | demo | serve"""
+"""datalab ingest | run | keep-clean | export | eval-add | hands3d | push-setup | push-robot | user-add | demo | serve"""
 
 from pathlib import Path
 from typing import Annotated
@@ -133,6 +133,95 @@ def hands3d(
                 f"(held at {m['first'][0]:.1f} s and {m['second'][0]:.1f} s)"
             )
     typer.echo(f"Video and data: {r['folder']}")
+
+
+Port = Annotated[str, typer.Option(help="USB port of the follower arm, from `lerobot-find-port`")]
+CameraNo = Annotated[int, typer.Option(help="Camera above the table, from `lerobot-find-cameras opencv`")]
+ArmName = Annotated[str, typer.Option(help="The --robot.id you calibrated the arm with")]
+
+
+def _ready(text: str) -> None:
+    typer.prompt(text, default="", show_default=False, prompt_suffix="")
+
+
+@app.command()
+def push_setup(port: Port, camera: CameraNo = 0, name: ArmName = "follower"):
+    """Teach the arm where the table is: touch five points with it, by hand. Needs `--extra robot`."""
+    import cv2
+
+    from datalab.push import robot as r
+
+    _ready("Fold the arm away so that the camera sees all four cards and the note, then press Enter")
+    eye = r.Overhead(camera)
+    try:
+        view = eye()
+        cv2.imwrite(str(config.subdir("push") / "camera.jpg"), view)
+        table = r.read_table(view)
+    except DatasetError as exc:
+        raise DatasetError(f"{str(exc).rstrip('.')}. What the camera saw: {config.subdir('push') / 'camera.jpg'}") from exc
+    finally:
+        eye.close()
+    out = config.subdir("push") / "touch_these.jpg"
+    r.picture(table, r.places(table), out)
+    typer.echo(f"Open this picture. It shows the numbered points: {out}")
+    arm = r.SO101(port, name)
+    try:
+        _ready("The arm goes limp now. Hold it, then press Enter")
+        arm.loose()
+        r.set_up(arm, table, _ready, typer.echo)
+    finally:
+        arm.close()
+
+
+@app.command()
+def push_robot(
+    run_id: int,
+    port: Port,
+    camera: CameraNo = 0,
+    name: ArmName = "follower",
+    times: Annotated[int, typer.Option(min=1, help="How many pushes, one after the other")] = 1,
+):
+    """Let the arm push the object by itself, with the policy of a training run. Needs `--extra robot`."""
+    from datalab.core.models import TrainRun
+    from datalab.push import robot as r
+    from datalab.push.learn import Policy
+    from datalab.training import checkpoint
+
+    with session() as db:
+        found = db.get(TrainRun, run_id)
+    path = checkpoint(found) if found and found.policy == "push" else None
+    if not path:
+        raise typer.BadParameter(f"Run {run_id} has no finished push policy")
+    policy = Policy.load(Path(path))
+    _ready("Fold the arm away so that the camera sees the whole table, then press Enter")
+    eye, arm, ends = r.Overhead(camera), None, []
+    try:
+        table = r.read_table(eye())
+        shape, roll = r.load_set_up(table)
+        arm = r.SO101(port, name)
+        arm.loose()
+        _ready("Hold the arm up with the gripper closed and pointing down, about 10 cm above the table, then press Enter")
+        arm.hold()
+        typer.echo("Let go and keep your hands away. Ctrl+C stops the arm and lifts it.")
+        pusher = r.Pusher(arm, eye, shape, roll, table, policy)
+        pusher.clear_view()
+        for i in range(1, times + 1):
+            _ready(f"Push {i} of {times}: put the object between the cards, take your hand away, press Enter")
+            pusher.last = None
+            try:
+                ends.append(pusher.push(say=typer.echo))
+            except DatasetError as exc:
+                typer.echo(f"Stopped: {exc}")
+                ends.append(float("inf"))
+    except KeyboardInterrupt:
+        typer.echo("Stopped.")
+    finally:
+        if arm:
+            _ready("The arm goes limp now. Hold it, then press Enter")
+            arm.close()
+        eye.close()
+    good = sum(e < r.SUCCESS_CM for e in ends)
+    typer.echo(f"{good} of {len(ends)} on the note. Enter this under Eval runs, for training run {run_id}.")
 
 
 @app.command()

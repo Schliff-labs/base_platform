@@ -29,6 +29,7 @@ export interface NextLabel { accuracy: Share | null; segment: Segment & { id: nu
 export interface DatasetSummary extends Dataset {
   episodes: number; duration_s: number; frames: number; status: Record<Status, number>;
   kept_s: number; checked: number; flagged: number; labelled: number; flags: Record<string, number>;
+  pushes: boolean; // object and hand were followed, so a push policy can be trained
 }
 export interface Step { name: string; title: string; stage: "qa" | "segment"; done: boolean }
 export interface DatasetDetail extends DatasetSummary {
@@ -60,6 +61,18 @@ export interface TrainRun {
 }
 export interface TrainRunDetail extends TrainRun {
   curve: { step: number; loss: number }[]; log: string[]; checkpoint: string | null; rollout_command: string | null;
+  virtual_test: VirtualTest | null;
+}
+export type Point = [number, number];
+/** Where object and hand were in one video, in centimetres on the table. */
+export interface PushTrack {
+  episode: number; fps: number; object: (Point | null)[]; push: (Point | null)[]; note: Point; radius: number;
+  start_cm: number; end_cm: number; object_found: number; push_found: number;
+}
+export interface PushData { cards: Point[][]; area: [Point, Point]; tracks: PushTrack[] }
+export interface VirtualTest {
+  trials: number; on_note: number; untrained_on_note: number; median_cm: number; note: Point; radius: number; cards: Point[][];
+  paths: { on_note: boolean; points: Point[] }[];
 }
 export interface Result { policy: string; train_steps: number; trials: number; successes: number; rate: number; low: number; high: number }
 export interface Comparison {
