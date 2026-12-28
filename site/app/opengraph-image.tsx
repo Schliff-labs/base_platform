@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 // The preview picture shown when someone shares a link to the site.
-export const alt = "Schliff Labs. Skilled hands, turned into robot training data.";
+export const alt = "Schliff Labs. Building the data layer for robotics.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -18,7 +18,7 @@ export default async function Image() {
         <span style={{ marginLeft: 16 }}>Schliff Labs</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", fontSize: 72, letterSpacing: -3, lineHeight: 1.05, position: "absolute", left: 56, top: 130 }}>
-        <span>Skilled hands, turned</span><span>into robot training data.</span>
+        <span>Building the data layer</span><span>for robotics.</span>
       </div>
     </div>,
     size,
