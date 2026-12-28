@@ -5,11 +5,11 @@ import { Logo } from "@/components/Logo";
 export function Gate({ children }: { children: React.ReactNode }) {
   return (
     <div className="gate">
-      <aside>
+      <aside className="dark">
         <Logo />
         <div>
-          <h1>Train only on <em>what works.</em></h1>
-          <p>Expert demonstrations and data checks for robot learning.</p>
+          <h1>Skilled hands, turned into robot training data.</h1>
+          <p>Tell us where your robot gets stuck. We reply by email.</p>
         </div>
         <small className="row"><span>© 2026 Schliff Labs</span><Link href="/impressum">Impressum</Link><Link href="/privacy">Privacy</Link></small>
       </aside>
