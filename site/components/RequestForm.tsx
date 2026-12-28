@@ -11,9 +11,9 @@ const CHECK = {
 const FORMS: Record<string, typeof CHECK> = {
   access: { tag: "[Access] ", title: "Request access", intro: "Tell us who you are and what you want to use Schliff for.", company: "Company or lab", question: "What do you want to use it for?", example: "" },
   data: {
-    tag: "[Data] ", title: "Tell us what to record", intro: "We are preparing our first pilot datasets with skilled workers. Tell us which tasks and sensors you need, and we will reply by email.",
-    company: "Company or lab", question: "Which tasks, how many hours, and which sensors or labels do you need?",
-    example: "Cable routing and connector insertion at a workbench. 20 hours to start, head camera, 3D hand poses, step labels.",
+    tag: "[Data] ", title: "Tell us your hardest task", intro: "We are preparing our first pilot datasets with skilled people. Tell us the step your robot fails at, and we will reply by email.",
+    company: "Company or lab", question: "Which task is it, and what goes wrong?",
+    example: "Plugging in a cable at a workbench. The gripper misses the socket and doesn't try again.",
   },
 };
 
@@ -55,7 +55,7 @@ export function RequestForm() {
           <textarea name="message" maxLength={3900} required placeholder={form.example} />
         </label>
         <label className="trap" aria-hidden="true">Leave this empty<input name="website" tabIndex={-1} autoComplete="off" /></label>
-        <small>We use these details only to answer you. <Link className="link" href="/privacy">Privacy policy</Link></small>
+        <small>We use these details only to answer you. <Link href="/privacy">Privacy policy</Link></small>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={state === "busy"}>{state === "busy" ? "Sending…" : "Send request"}</button>
       </form>
