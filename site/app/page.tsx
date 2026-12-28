@@ -30,9 +30,9 @@ export default function Landing() {
           </nav>
         </header>
         <section className="wrap hero-text">
-          <h1>Skilled hands, turned into robot training data.</h1>
+          <h1>Building the data layer for robotics.</h1>
           <div>
-            <p className="lede">We turn video of people at work into data robots can learn from, with the mistakes and how they were fixed. Starting with electrical work.</p>
+            <p className="lede">We turn egocentric video of skilled work into training data for robots, including the mistakes and how they were fixed. Starting with electrical work.</p>
             <div className="row"><Link className="button primary" href={TASK}>Tell us your hardest task</Link><a className="more" href="#how">See how it works</a></div>
           </div>
         </section>
@@ -46,7 +46,7 @@ export default function Landing() {
             <article className="step">
               <div>
                 <h3>Record</h3>
-                <div><p>A person does the task and a phone films it. No robot and no lab needed.</p><small>Mistakes stay in, because the fix is what a robot rarely gets to see.</small></div>
+                <div><p>A person does the task and films it from their own point of view, with a phone. No robot and no lab needed.</p><small>Mistakes stay in, because the fix is what a robot rarely gets to see.</small></div>
               </div>
               <Image src={record} alt="Loose strands, each going its own way" sizes={PANEL} />
             </article>

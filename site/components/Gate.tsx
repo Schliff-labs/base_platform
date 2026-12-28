@@ -8,7 +8,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
       <aside className="dark">
         <Logo />
         <div>
-          <h1>Skilled hands, turned into robot training data.</h1>
+          <h1>Building the data layer for robotics.</h1>
           <p>Tell us where your robot gets stuck. We reply by email.</p>
         </div>
         <small className="row"><span>© 2026 Schliff Labs</span><Link href="/impressum">Impressum</Link><Link href="/privacy">Privacy</Link></small>
