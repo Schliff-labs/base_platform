@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { Logo } from "@/components/Logo";
-import { CleanPaths, Hero, ModelPaths, RawPaths } from "@/components/Pictures";
+import hero from "@/pictures/hero.webp";
+import record from "@/pictures/record.webp";
+import refine from "@/pictures/refine.webp";
+import teach from "@/pictures/teach.webp";
 
 // Set this once the platform is online behind sign-in. Until then there is nothing to sign in to.
 const PLATFORM = process.env.NEXT_PUBLIC_PLATFORM_URL;
+const PANEL = "(max-width: 900px) 100vw, 60vw";
 const TASK = "/request?for=data";
 // Robots learning three tasks on a real arm: Table V, without force sensing (16.7% and 51.7%).
 const STUDY = "https://arxiv.org/abs/2612.04960";
@@ -24,19 +29,14 @@ export default function Landing() {
             <Link className="button white" href={TASK}>Talk to us</Link>
           </nav>
         </header>
-        <section className="wrap hero-grid">
+        <section className="wrap hero-text">
+          <h1>Skilled hands, turned into robot training data.</h1>
           <div>
-            <h1>Skilled hands, turned into robot training data.</h1>
             <p className="lede">We turn video of people at work into data robots can learn from, with the mistakes and how they were fixed. Starting with electrical work.</p>
             <div className="row"><Link className="button primary" href={TASK}>Tell us your hardest task</Link><a className="more" href="#how">See how it works</a></div>
-            <ul className="legend">
-              <li className="person">5 pushes by a person, filmed with a phone</li>
-              <li className="model">200 pushes by the trained model, in simulation</li>
-              <li>Height shows the time left until the goal</li>
-            </ul>
           </div>
-          <Hero />
         </section>
+        <Image className="hero-picture" src={hero} alt="Loose strands on the left run together into one ordered bundle" sizes="(max-width: 900px) 200vw, 100vw" preload />
       </div>
 
       <main>
@@ -46,23 +46,23 @@ export default function Landing() {
             <article className="step">
               <div>
                 <h3>Record</h3>
-                <div><p>A person does the task and a phone films it. No robot and no lab needed.</p><small>Mistakes stay in. The phone moves too, so the raw paths come out bent and shifted.</small></div>
+                <div><p>A person does the task and a phone films it. No robot and no lab needed.</p><small>Mistakes stay in, because the fix is what a robot rarely gets to see.</small></div>
               </div>
-              <figure><RawPaths /></figure>
+              <Image src={record} alt="Loose strands, each going its own way" sizes={PANEL} />
             </article>
             <article className="step dark">
               <div>
                 <h3>Refine</h3>
-                <div><p>The platform finds the hand and the object in every frame, removes the camera movement and measures the path in centimetres.</p><small>The same five recordings, refined. The lime one went wrong first and was then corrected.</small></div>
+                <div><p>The platform finds the hand and the object in every frame, removes the camera movement and measures the path in centimetres.</p><small>A person checks every recording before it is used.</small></div>
               </div>
-              <figure><CleanPaths /></figure>
+              <Image src={refine} alt="The strands run through a steel ring and come out in order" sizes={PANEL} />
             </article>
             <article className="step lime">
               <div>
                 <h3>Teach</h3>
-                <div><p>A model learns the movement from those positions. Then it has to prove itself.</p><small>In simulation, 200 of 200 pushes reached the goal, and 0 of 200 before training. The real robot is next.</small></div>
+                <div><p>A model learns the movement from those positions. Then it has to prove itself.</p><small>Our first test used five phone videos of one push. In simulation the model reached the goal 200 times out of 200, against 0 before training. The real robot is next.</small></div>
               </div>
-              <figure><ModelPaths /></figure>
+              <Image src={teach} alt="The strands wound into one closed ring" sizes={PANEL} />
             </article>
           </div>
         </section>

@@ -1,4 +1,4 @@
-/* Schliff Labs: white and light steel, one dark steel, one lime. Large type in regular weight. The data is the picture. */
+/* Schliff Labs: white and light steel, one dark steel, one lime. Large type in regular weight. One strand picture per idea (see pictures/). */
 :root {
   color-scheme: light;
   --ink: #0e1519; --muted: #52606a; --steel: #13202a; --steel-line: #2b3f4c; --on-steel: #b4c3cc;
@@ -48,21 +48,16 @@ button:disabled { opacity: 0.55; cursor: default; }
 .foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* hero */
-.hero { overflow: hidden; }
-.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; padding-block: clamp(24px, 3vw, 48px) clamp(40px, 4vw, 64px); }
-.hero-grid > div { position: relative; z-index: 1; }
-.hero-picture { display: block; width: 100%; height: auto; overflow: visible; }
-.lede { font-size: 19px; max-width: 460px; margin: 32px 0; color: #c9d5db; }
-.legend { display: grid; gap: 8px; margin-top: clamp(32px, 5vw, 72px); font-size: 16px; line-height: 1.4; color: var(--on-steel); }
-.legend li { position: relative; padding-left: 40px; }
-.legend li::before { position: absolute; left: 0; top: 0.7em; width: 28px; border-radius: 2px; transform: translateY(-50%); }
-.legend .person::before { content: ""; height: 4px; background: var(--lime); }
-.legend .model::before { content: ""; height: 2px; background: #a9bcc6; }
+.hero { display: flex; flex-direction: column; overflow: hidden; }
+.hero-text { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 32px 64px; align-items: end; padding-top: clamp(40px, 5.5vw, 88px); }
+.hero h1 { font-size: clamp(44px, 6.6vw, 96px); max-width: 9.6em; }
+.hero-picture { display: block; width: 100%; height: auto; margin-block: clamp(-88px, -5vw, -24px) -4.5vw; }
+.lede { font-size: 19px; max-width: 460px; margin-bottom: 28px; color: #c9d5db; }
 
 /* the three steps */
 .steps { display: grid; gap: 20px; padding-block: clamp(80px, 8vw, 120px); }
 .steps h2 { max-width: 760px; margin-bottom: clamp(20px, 2.6vw, 36px); }
-.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); border-radius: 20px; overflow: hidden; }
+.step { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); min-height: clamp(400px, 40vw, 560px); border-radius: 20px; overflow: hidden; }
 .step:not(.dark, .lime) { background: #fff; }
 .step.lime { background: var(--lime); }
 .step.lime small { color: #2c3a10; }
@@ -70,8 +65,8 @@ button:disabled { opacity: 0.55; cursor: default; }
 .step h3 { font-size: clamp(44px, 5.4vw, 80px); line-height: 1; letter-spacing: -0.04em; }
 .step p { max-width: 440px; }
 .step small { max-width: 440px; margin-top: 16px; }
-.step figure { height: clamp(320px, 36vw, 520px); padding: clamp(20px, 2.8vw, 40px); }
-.step svg { display: block; width: 100%; height: 100%; }
+.step img { position: absolute; right: 0; top: 0; width: 58.3%; height: 100%; object-fit: cover; }
+.step.lime img { object-fit: contain; }
 
 /* why experts */
 .experts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 96px; align-items: end; padding-block: var(--gap); }
@@ -130,9 +125,11 @@ figcaption a, .legal a, .gate small a { color: var(--ink); text-decoration: unde
 mark { padding: 0 4px; color: #5a4300; background: #ffe9a8; border-radius: 3px; }
 
 @media (max-width: 900px) {
-  .hero-grid, .step, .experts, .offers article, .promises, .gate { grid-template-columns: minmax(0, 1fr); }
-  .hero-picture { margin-top: 8px; }
-  .step figure { height: clamp(300px, 78vw, 520px); padding-top: 0; }
+  .hero-text, .step, .experts, .offers article, .promises, .gate { grid-template-columns: minmax(0, 1fr); }
+  .hero-picture { width: 200%; max-width: none; margin: -4vw 0 -8vw -38%; }
+  .step { min-height: 0; }
+  .step img { position: static; width: 100%; height: clamp(300px, 78vw, 520px); margin-top: -24px; mask-image: linear-gradient(transparent, #000 30%); }
+  .step.lime img { margin: 0; mask-image: none; }
   .offers .more { margin-top: -8px; }
   .gate { min-height: 0; }
 }
