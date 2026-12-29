@@ -31,6 +31,7 @@ TICKS = 20  # commands per second
 SIDEWAYS = 50  # degrees the finger may be off from behind the object before it lifts and starts again
 LOST_S = 2.0
 CARDS_MOVED_CM = 0.7
+FIT_CM = 1.3  # how far a touched point may be off
 
 
 class Robot(Protocol):
@@ -175,18 +176,20 @@ def set_up(
     robot: Robot, table: Table, wait: Callable[[str], None], say: Callable[[str], None] = print
 ) -> Arm:
     """`wait` shows a text and returns when the person is ready."""
-    points, angles = places(table), []
-    for i in range(1, len(points) + 1):
-        wait(
-            f"Point {i} of {len(points)}: touch it with the tip of the closed gripper, hold still, press Enter"
-        )
-        angles.append(np.median([robot.read() for _ in range(10)], 0))
-    arm, off = learn_arm(np.array(angles), points)
-    say("Off by " + ", ".join(f"{d * 10:.0f} mm" for d in off) + " at the points you touched.")
-    if off.max() > 1.0:
-        raise DatasetError(
-            f"Point {off.argmax() + 1} doesn't fit the others. Do the set-up again and touch the points exactly."
-        )
+    points = places(table)
+
+    def touch(i: int) -> np.ndarray:
+        wait(f"Point {i + 1} of {len(points)}: move the tip there by hand, hold still, press Enter")
+        return np.median([robot.read() for _ in range(10)], 0)
+
+    angles = [touch(i) for i in range(len(points))]
+    while True:
+        arm, off = learn_arm(np.array(angles), points)
+        say("Off by " + ", ".join(f"{d * 10:.0f} mm" for d in off) + " at the points you touched.")
+        if off.max() <= FIT_CM:
+            break
+        say(f"Only point {off.argmax() + 1} again, the others are kept.")
+        angles[off.argmax()] = touch(off.argmax())
     if len(gaps := out_of_reach(arm, table)):
         say(
             f"The arm can't reach {len(gaps)} of 49 places between the cards. Move its base closer and do this again."
