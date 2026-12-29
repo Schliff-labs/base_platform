@@ -196,8 +196,7 @@ def push_robot(
     _ready("Fold the arm away so that the camera sees the whole table, then press Enter")
     eye, arm, ends = r.Overhead(camera), None, []
     try:
-        table = r.read_table(eye())
-        shape, roll = r.load_set_up(table)
+        table, shape, roll = r.load_set_up(eye())
         arm = r.SO101(port, name)
         arm.loose()
         _ready("Hold the arm up with the gripper closed and pointing down, about 10 cm above the table, then press Enter")

@@ -124,7 +124,7 @@ def _pusher(arm: w.PretendArm, policy):
     spots = iter(robot.places(table))
     shape = robot.set_up(arm, table, lambda _: arm.touch(*next(spots)), say=lambda _: None)
     arm.angles = np.append(arm.true.reach(17, 32, 14), 0.0)
-    loaded, roll = robot.load_set_up(table)
+    table, loaded, roll = robot.load_set_up(w.draw(w.table_to_picture()))
     assert loaded == shape
     return robot.Pusher(arm, arm.camera, shape, roll, table, policy, arm.clock, arm.sleep)
 
@@ -155,11 +155,12 @@ def test_the_arm_stops_and_lifts_when_the_object_is_lost(policy):
     assert arm.t - seen[0] < robot.LOST_S + 5 and arm.true.finger(arm.angles)[2] > 6
 
 
-def test_moved_cards_need_a_new_set_up(policy, monkeypatch):
+def test_cards_and_phone_may_move_after_the_set_up(policy, monkeypatch):
     _pusher(w.PretendArm((10, 25)), policy)
-    monkeypatch.setattr(w, "CARDS", [w.CARDS[0], (30.0, 0.3), *w.CARDS[2:]])
-    with pytest.raises(DatasetError, match="not where they were"):
-        robot.load_set_up(read_table(w.draw(w.table_to_picture())))
+    note = robot.load_set_up(w.draw(w.table_to_picture()))[0].note
+    monkeypatch.setattr(w, "CARDS", [w.CARDS[0], (30.0, 1.8), *w.CARDS[2:]])
+    moved = robot.load_set_up(w.draw(w.table_to_picture((12, -9), 2)))[0]
+    assert np.linalg.norm(moved.note - note) < 0.3
 
 
 def test_upload_track_train(client, wait, videos, monkeypatch):

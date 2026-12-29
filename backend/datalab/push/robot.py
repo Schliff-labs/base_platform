@@ -21,7 +21,18 @@ from datalab import config
 from datalab.core.lerobot_io import DatasetError
 from datalab.push.arm import JOINTS, Arm, learn_arm
 from datalab.push.learn import STEP_S, STOP_CM, Policy
-from datalab.push.track import SIZE, SUCCESS_CM, Table, apply, area_of, find_object, inner_corners, read_table
+from datalab.push.track import (
+    SIZE,
+    SUCCESS_CM,
+    Table,
+    apply,
+    area_of,
+    find_note,
+    find_object,
+    inner_corners,
+    read_table,
+    same_table,
+)
 
 FINGER_CM = 1.0  # half the width of the closed gripper's tip
 PUSH_CM = 1.5  # height of the tip while pushing
@@ -30,7 +41,6 @@ SPEED = 5.0  # centimetres per second at most. A person pushes at about 7
 TICKS = 20  # commands per second
 SIDEWAYS = 50  # degrees the finger may be off from behind the object before it lifts and starts again
 LOST_S = 2.0
-CARDS_MOVED_CM = 0.7
 FIT_CM = 1.3  # how far a touched point may be off
 
 
@@ -202,18 +212,28 @@ def set_up(
         "roll": float(np.median([a[4] for a in angles])),
     }
     setup_path().write_text(json.dumps(data))
+    cv2.imwrite(str(setup_path().with_name("setup.png")), table.image)
     return arm
 
 
-def load_set_up(table: Table) -> tuple[Arm, float]:
-    if not setup_path().exists():
+def load_set_up(image: np.ndarray) -> tuple[Table, Arm, float]:
+    """The table in this picture, in the centimetres of the set-up, matched by the wood grain. The cards may move."""
+    if not setup_path().exists() or not setup_path().with_name("setup.png").exists():
         raise DatasetError("Do the set-up first: datalab push-setup")
-    saved = json.loads(setup_path().read_text())
-    then, now = (np.array(c).mean(1) for c in (saved["cards"], table.cards))
-    apart = np.linalg.norm(then[:, None] - now[None], axis=2).min(1)  # to the nearest card, in any order
-    if len(then) != len(now) or apart.max() > CARDS_MOVED_CM:
-        raise DatasetError("The cards are not where they were during the set-up. Do the set-up again.")
-    return Arm(**saved["arm"]), saved["roll"]
+    saved, before = json.loads(setup_path().read_text()), cv2.imread(str(setup_path().with_name("setup.png")))
+    table = read_table(before)
+    match = same_table(image, before)
+    note = find_note(
+        image, apply(np.linalg.inv(match), apply(np.linalg.inv(table.to_cm), table.cards.reshape(-1, 2)))
+    )
+    if note is None:
+        raise DatasetError("The yellow note was not found. Is the arm in front of it?")
+    to_cm = table.to_cm @ match
+    return (
+        Table(image, to_cm, table.cards, apply(to_cm, note), table.error),
+        Arm(**saved["arm"]),
+        saved["roll"],
+    )
 
 
 # ---------- pushing ----------
