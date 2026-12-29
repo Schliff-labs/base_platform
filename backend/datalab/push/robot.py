@@ -21,7 +21,7 @@ from datalab import config
 from datalab.core.lerobot_io import DatasetError
 from datalab.push.arm import JOINTS, Arm, learn_arm
 from datalab.push.learn import STEP_S, STOP_CM, Policy
-from datalab.push.track import SIZE, SUCCESS_CM, Table, apply, area_of, find_object, inner_corners
+from datalab.push.track import SIZE, SUCCESS_CM, Table, apply, area_of, find_object, inner_corners, read_table
 
 FINGER_CM = 1.0  # half the width of the closed gripper's tip
 PUSH_CM = 1.5  # height of the tip while pushing

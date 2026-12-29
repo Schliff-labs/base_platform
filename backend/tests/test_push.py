@@ -209,3 +209,47 @@ def test_setup_picture_shows_the_points(tmp_path):
     table = read_table(w.draw(w.table_to_picture()))
     robot.picture(table, robot.places(table), tmp_path / "p.jpg")
     assert cv2.imread(str(tmp_path / "p.jpg")).shape == table.image.shape
+
+
+def test_the_two_robot_commands_from_start_to_end(imported, policy, tmp_path, monkeypatch):
+    """What a person types, with a pretend arm and camera in place of the real ones."""
+    from typer.testing import CliRunner
+
+    from datalab import cli, training
+    from datalab.core.db import session
+    from datalab.core.models import TrainRun
+
+    arm = w.PretendArm((10, 25))
+    arm.loose = arm.hold = arm.close = lambda: None
+    eye = type("Eye", (), {"__call__": lambda _: arm.camera(), "close": lambda _: None})()
+    monkeypatch.setattr(robot, "SO101", lambda port, name: arm)
+    monkeypatch.setattr(robot, "Overhead", lambda number: eye)
+    pusher = robot.Pusher
+    monkeypatch.setattr(robot, "Pusher", lambda *a: pusher(*a, clock=arm.clock, sleep=arm.sleep))
+
+    spots = iter(robot.places(read_table(w.draw(w.table_to_picture()))))
+
+    def ready(text):
+        if text.startswith("Fold"):
+            arm.hidden, arm.sees_arm = True, False
+        elif text.startswith("Point"):
+            arm.touch(*next(spots))
+        elif text.startswith("Hold the arm up"):
+            arm.angles = np.append(arm.true.reach(17, 32, 14), 0.0)
+        elif text.startswith("Push"):
+            arm.hidden, arm.sees_arm = False, True
+
+    monkeypatch.setattr(cli, "_ready", ready)
+    done = CliRunner().invoke(cli.app, ["push-setup", "--port", "x"], catch_exceptions=False)
+    assert done.exit_code == 0 and "at the points you touched" in done.output
+
+    policy.save(tmp_path / "push_policy.pt")
+    monkeypatch.setattr(training, "checkpoint", lambda run: str(tmp_path / "push_policy.pt"))
+    with session() as db:
+        run = TrainRun(dataset_id=imported, policy="push", steps=1, batch_size=1, device="cpu",
+                       status="done", output_dir=str(tmp_path))  # fmt: skip
+        db.add(run)
+        db.commit()
+        number = run.id
+    done = CliRunner().invoke(cli.app, ["push-robot", str(number), "--port", "x"], catch_exceptions=False)
+    assert done.exit_code == 0 and "1 of 1 on the note" in done.output, done.output
